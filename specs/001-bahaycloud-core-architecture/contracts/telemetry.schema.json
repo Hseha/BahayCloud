@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/telemetry.schema.json",
+  "title": "Administrative Telemetry Contract",
+  "type": "object",
+  "required": ["scopeId", "scopeType", "cpu", "memory", "disk", "health", "timestamp"],
+  "properties": {
+    "scopeId": {"type": "string"},
+    "scopeType": {
+      "type": "string",
+      "enum": ["host", "workspace"]
+    },
+    "cpu": {"type": "number", "minimum": 0},
+    "memory": {"type": "number", "minimum": 0},
+    "disk": {"type": "number", "minimum": 0},
+    "health": {
+      "type": "string",
+      "enum": ["healthy", "degraded", "unavailable", "paused"]
+    },
+    "timestamp": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

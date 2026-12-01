@@ -1,0 +1,236 @@
+# Tasks: BahayCloud Core Architecture
+
+**Input**: Design documents from `/specs/001-bahaycloud-core-architecture/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Organization**: Tasks are grouped by user story to enable independent implementation and testing.
+
+## Phase 1: Setup (Shared Infrastructure)
+
+- [ ] T001 Create logical BahayCloud component directories in deployment/, workspace/, database/, network/, telemetry/, administration/, contracts/, and tests/ from specs/001-bahaycloud-core-architecture/plan.md
+- [ ] T002 [P] Define implementation-neutral configuration schemas for host limits, workspace defaults, and feature paths in contracts/
+- [ ] T003 [P] Establish shared validation fixtures for 2-core/3.7 GB host assumptions and prohibited pre-flight patterns in tests/fixtures/
+- [ ] T004 [P] Add open contract validation tooling entry points for specs/001-bahaycloud-core-architecture/contracts/*.json in tests/contract/
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: Core infrastructure that MUST be complete before any user story can be implemented.
+
+- [ ] T005 Implement shared state and identifier models for Tenant Workspace, Repository Submission, Deployment, Heavy Task, and Resource Limit in workspace/, deployment/, and database/
+- [ ] T006 [P] Implement deployment state transitions from specs/001-bahaycloud-core-architecture/data-model.md in deployment/
+- [ ] T007 [P] Implement workspace lifecycle states, including provisioning, active, idle, stopped, and restart in workspace/
+- [ ] T008 [P] Implement bounded operational logging and log rotation defaults of 10 MB per file and 2 retained files in telemetry/
+- [ ] T009 Implement resource limit validation for 512 MB RAM, 0.5 CPU cores, 100 PIDs, 10 MB x 2 logs, and 20 GB storage in workspace/
+- [ ] T010 [P] Implement storage usage measurement and immutable 20 GB quota snapshots in workspace/
+- [ ] T011 [P] Add privacy-safe API response filtering that permits only operational telemetry fields in telemetry/
+- [ ] T012 [P] Implement shared redaction utility that removes secret values and marks findings as redacted in deployment/
+
+**Checkpoint**: Foundation ready; user story implementation can begin.
+
+## Phase 3: User Story 1 - Safe Student Deployment (Priority: P1) 🎯 MVP
+
+**Goal**: Reject unsafe repositories before build or provisioning and provide actionable redacted findings.
+
+**Independent Test**: Submit repositories containing each prohibited pattern and verify that none reach build or provisioning and no secret value reaches rejection output.
+
+### Tests for User Story 1
+
+- [ ] T013 [P] [US1] Add contract tests for specs/001-bahaycloud-core-architecture/contracts/preflight-result.schema.json in tests/contract/test_preflight_contract.*
+- [ ] T014 [P] [US1] Add integration tests for all prohibited patterns and pass-before-build behavior in tests/integration/test_preflight_gate.*
+
+### Implementation for User Story 1
+
+- [ ] T015 [P] [US1] Implement tracked-file source discovery that excludes standard third-party dependency directories and documentation-only references in deployment/
+- [ ] T016 [US1] Implement host-port, localhost binding, tracked .env, hardcoded credential, and absolute-path detectors in deployment/
+- [ ] T017 [US1] Implement privileged configuration, host-volume, host-network, and unsafe-system-execution detectors in deployment/
+- [ ] T018 [US1] Implement Pre-flight Finding output with category, tracked path, redacted indicator, and remediation in deployment/
+- [ ] T019 [US1] Gate repository build and workspace provisioning until pre-flight outcome is passed in deployment/
+- [ ] T020 [US1] Persist immutable pre-flight audit outcomes and expose redacted rejection cards in administration/
+
+**Checkpoint**: User Story 1 is independently testable and blocks unsafe repositories before any build or provisioning.
+
+## Phase 4: User Story 2 - Isolated Tenant Workspace (Priority: P1)
+
+**Goal**: Provision resource-capped, privately networked workspaces with dynamic routing and database injection.
+
+**Independent Test**: Provision two workspaces and verify independent limits, denied cross-tenant traffic, dynamic routing, and injected database variables.
+
+### Tests for User Story 2
+
+- [ ] T021 [P] [US2] Add contract tests for specs/001-bahaycloud-core-architecture/contracts/deployment.schema.json in tests/contract/test_deployment_contract.*
+- [ ] T022 [P] [US2] Add integration tests for workspace resource limits and denied cross-tenant network access in tests/integration/test_workspace_isolation.*
+- [ ] T023 [P] [US2] Add integration tests for dynamic route availability and database runtime variable injection in tests/integration/test_database_routing.*
+
+### Implementation for User Story 2
+
+- [ ] T024 [P] [US2] Implement private workspace runtime boundaries and default 512 MB RAM, 0.5 CPU, 100 PIDs limits in workspace/
+- [ ] T025 [P] [US2] Implement private tenant network boundaries that deny direct cross-workspace visibility in network/
+- [ ] T026 [US2] Implement dynamic route registration and lookup without direct host-port binding in network/
+- [ ] T027 [P] [US2] Implement isolated database or namespace provisioning for persistence-requiring deployments in database/
+- [ ] T028 [US2] Implement unique credential generation and secure credential secret storage in database/
+- [ ] T029 [US2] Implement runtime environment injection for PORT, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, and DB_PASSWORD in database/
+- [ ] T030 [US2] Prevent credential values and tenant database records from workspace status and administration responses in administration/
+- [ ] T031 [US2] Implement idle and stopped lifecycle handling that preserves persistent state and releases runtime memory/processes in workspace/
+
+**Checkpoint**: User Story 2 provides independent tenant isolation, persistence, routing, and idle behavior.
+
+## Phase 5: User Story 3 - Controlled Heavy-Task Execution (Priority: P2)
+
+**Goal**: Serialize pre-flight scans and builds to preserve low-spec host stability.
+
+**Independent Test**: Submit two heavy tasks concurrently and verify only one runs and failures/cancellations release the worker.
+
+### Tests for User Story 3
+
+- [ ] T032 [P] [US3] Add integration tests proving one-worker serialization and queue state transitions in tests/integration/test_heavy_task_queue.*
+
+### Implementation for User Story 3
+
+- [ ] T033 [P] [US3] Implement capacity-one Heavy Task queue for pre-flight and build work in deployment/
+- [ ] T034 [US3] Implement queued, running, succeeded, failed, and cancelled task transitions in deployment/
+- [ ] T035 [US3] Implement failure and cancellation worker-release behavior in deployment/
+- [ ] T036 [US3] Apply serialized execution to both pre-flight and build phases without exceeding 2-core/3.7 GB host assumptions in deployment/
+
+**Checkpoint**: User Story 3 independently proves serialized heavy-task execution.
+
+## Phase 6: User Story 4 - Privacy-Protected Administration (Priority: P1)
+
+**Goal**: Expose only operational telemetry and structurally exclude tenant sensitive data.
+
+**Independent Test**: Inspect administrator UI and APIs while tenant records, secrets, and credentials exist and verify only CPU, RAM, disk, and health appear.
+
+### Tests for User Story 4
+
+- [ ] T037 [P] [US4] Add contract tests for specs/001-bahaycloud-core-architecture/contracts/telemetry.schema.json in tests/contract/test_telemetry_contract.*
+- [ ] T038 [P] [US4] Add privacy integration tests covering tenant records, application secrets, and generated passwords in tests/integration/test_administration_privacy.*
+
+### Implementation for User Story 4
+
+- [ ] T039 [P] [US4] Implement Telemetry Record collection for host/workspace CPU, RAM, disk, and health only in telemetry/
+- [ ] T040 [US4] Implement administrator API allowlist that structurally excludes database rows, secrets, and credential values in administration/
+- [ ] T041 [US4] Implement privacy-safe administrator dashboard states for healthy, degraded, unavailable, and paused in administration/
+- [ ] T042 [US4] Implement stale/unavailable telemetry presentation without fabricated values in administration/
+- [ ] T043 [US4] Build read-only runtime environment status UI showing variable availability without secret values in administration/
+- [ ] T044 [US4] Build privacy-safe deployment and log views with bounded history and redacted pre-flight findings in administration/
+
+**Checkpoint**: User Story 4 exposes only permitted operational telemetry through UI and API.
+
+## Phase 7: User Story 5 - Storage Quota and Upgrade Demonstration (Priority: P2)
+
+**Goal**: Block deployments at 20 GB and provide a demonstration-only GCash/Maya upgrade flow.
+
+**Independent Test**: Reach 20 GB, attempt deployment, verify blocking and mock-only paywall behavior.
+
+### Tests for User Story 5
+
+- [ ] T045 [P] [US5] Add integration tests for below-limit, at-limit, and above-limit deployment decisions in tests/integration/test_storage_quota.*
+- [ ] T046 [P] [US5] Add UI contract tests that the mock GCash/Maya flow never accepts real payment data in tests/contract/test_mock_upgrade.*
+
+### Implementation for User Story 5
+
+- [ ] T047 [P] [US5] Implement continuous storage usage snapshots and 20 GB workspace quota enforcement in workspace/
+- [ ] T048 [US5] Block new deployment requests when workspace usage is greater than or equal to 20 GB in deployment/
+- [ ] T049 [P] [US5] Implement mock GCash/Maya upgrade choice state with no payment or transaction processing in administration/
+- [ ] T050 [US5] Add 20 GB quota indicator and mock upgrade trigger to the workspace dashboard in administration/
+- [ ] T051 [US5] Implement dynamic route links only for deployments with an available active route in administration/
+- [ ] T052 [US5] Implement bounded, lightweight lifecycle status cards for queued through active, idle, stopped, failed, and cancelled states in administration/
+
+**Checkpoint**: User Story 5 independently proves quota blocking and mock-only monetization.
+
+## Phase 8: Polish & Cross-Cutting UI and Validation
+
+- [ ] T053 [P] Apply minimalist subtle-border Vercel-inspired dashboard styling and semantic status components in administration/
+- [ ] T054 [P] Apply monospace identifiers and logs while preserving accessible text and native controls in administration/
+- [ ] T055 [P] Implement lightweight card layout based on available component width, avoiding heavy viewport-only breakpoints in administration/
+- [ ] T056 [P] Ensure bounded log rendering, off-screen update pausing, reduced-motion behavior, and low-frequency polling in administration/
+- [ ] T057 [P] Add redacted secret indicators and no-raw-secret behavior to deployment log/pre-flight UI components in administration/
+- [ ] T058 Run quickstart validation from specs/001-bahaycloud-core-architecture/quickstart.md
+- [ ] T059 Run privacy, isolation, quota, queue, low-spec resource, and contract validation suites in tests/
+- [ ] T060 Update feature documentation with implemented interfaces and validation results in specs/001-bahaycloud-core-architecture/
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- Phase 1 setup has no dependencies and can start immediately.
+- Phase 2 foundational work depends on Phase 1 and blocks every user story.
+- User Stories 1-5 depend on Phase 2. They may proceed in parallel after foundation completion.
+- Phase 8 depends on all selected user stories completing.
+
+### User Story Dependencies
+
+- **US1 (P1)**: Independent after Phase 2; also provides findings consumed by dashboard and log views.
+- **US2 (P1)**: Independent after Phase 2; depends on foundational resource and network models.
+- **US3 (P2)**: Independent after Phase 2; gates build and pre-flight operations through US1/US2 deployment flow.
+- **US4 (P1)**: Independent after Phase 2; uses telemetry and privacy filters from foundational work.
+- **US5 (P2)**: Independent after Phase 2; integrates workspace storage models and dashboard components.
+
+### Within Each User Story
+
+- Contract and integration tests are written before implementation.
+- Models and state data precede services.
+- Services and isolation behavior precede interface integration.
+- Story completion is verified before moving to Phase 8.
+
+## Parallel Opportunities
+
+- T002-T004 can run in parallel with setup model decisions.
+- T006-T012 are independent foundational implementation tasks with separate component files.
+- US1 tests T013-T014 can run in parallel.
+- US2 model, network, and database tasks T024-T028 can run in parallel after shared state models exist.
+- US3 queue implementation tasks can proceed independently after foundational task state exists.
+- US4 telemetry and privacy tests can run in parallel.
+- US5 quota and mock paywall tasks can proceed in parallel after workspace storage models exist.
+
+## Parallel Example: User Story 1
+
+```text
+T013 Contract test for preflight-result.schema.json
+T014 Integration tests for prohibited pre-flight patterns
+T015 Tracked-file source discovery
+T016 Source/configuration pattern detectors
+T017 Privileged/runtime host-risk detectors
+```
+
+## Parallel Example: User Story 2
+
+```text
+T021 Deployment contract test
+T022 Workspace isolation integration test
+T023 Database/routing integration test
+T024 [P] Workspace resource limits
+T025 [P] Private tenant network
+T027 [P] Database provisioning
+```
+
+## Implementation Strategy
+
+### MVP First (User Story 1)
+
+1. Complete Phase 1 setup.
+2. Complete Phase 2 foundational infrastructure.
+3. Implement and validate User Story 1.
+4. Stop and verify unsafe submissions are blocked before build or provisioning.
+
+### Incremental Delivery
+
+1. Complete setup and foundation.
+2. Add US1 and validate pre-flight safety.
+3. Add US2 and validate isolated workspaces and persistence.
+4. Add US3 and validate serialized heavy tasks.
+5. Add US4 and validate privacy-safe administration.
+6. Add US5 and validate quota and mock monetization.
+
+### Parallel Team Strategy
+
+1. One team completes setup and foundation.
+2. Separate teams implement US1, US2, US3, US4, and US5 after Phase 2.
+3. Final integration and validation run after all desired stories complete.
+
+## Notes
+
+- [P] tasks affect separate files or independent components.
+- [Story] labels map implementation work to spec.md user stories.
+- Every implementation task includes a component path.
+- Contract and integration tests are included because the specification defines independently testable validation behavior.

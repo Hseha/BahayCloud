@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/preflight-result.schema.json",
+  "title": "Pre-flight Result Contract",
+  "type": "object",
+  "required": ["submissionId", "outcome", "findings"],
+  "properties": {
+    "submissionId": {"type": "string"},
+    "outcome": {
+      "type": "string",
+      "enum": ["passed", "rejected", "interrupted"]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["category", "remediation", "redacted"],
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "host-port",
+              "localhost-database-binding",
+              "tracked-env-file",
+              "hardcoded-credential",
+              "absolute-local-path",
+              "privileged-config",
+              "host-volume-mount",
+              "host-network-binding",
+              "unsafe-system-execution"
+            ]
+          },
+          "trackedPath": {"type": "string"},
+          "remediation": {"type": "string"},
+          "redacted": {"type": "boolean", "const": true}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

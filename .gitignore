@@ -5,11 +5,28 @@ graphify-out/
 .cache/
 
 # ============================================================================
-# Agent-specific local state (machine-local, not shared)
+# Agent-specific local state (keep shared skills, ignore local sessions/state)
 # ============================================================================
 .opencode/
-.copilot/
 .cline/
+.copilot/*
+!.copilot/skills/
+
+# ============================================================================
+# Specify machine-local state (keep templates/scripts, ignore local state)
+# ============================================================================
+.specify/feature.json
+.specify/integrations/packages/
+.specify/integrations/packages.json
+
+# ============================================================================
+# Secrets & Environment Variables
+# ============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 
 # ============================================================================
 # Python
@@ -19,27 +36,26 @@ __pycache__/
 *$py.class
 *.so
 .Python
-.env
 .venv/
 env/
 venv/
 
 # ============================================================================
-# Node.js (for future implementation)
+# Node.js
 # ============================================================================
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-package-lock.json
 
 # ============================================================================
-# Build outputs (for future implementation)
+# Build outputs & Logs
 # ============================================================================
 build/
 dist/
 *.tar.gz
 *.zip
+*.log
 
 # ============================================================================
 # OS / Editor
@@ -52,14 +68,3 @@ Thumbs.db
 .vscode/
 .idea/
 
-# ============================================================================
-# Logs / temp
-# ============================================================================
-*.log
-
-# ============================================================================
-# Specify machine-local state
-# ============================================================================
-.specify/feature.json
-.specify/integrations/packages/
-.specify/integrations/packages.json

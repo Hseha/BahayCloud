@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/repository-source.schema.json",
+  "title": "Repository Source Contract",
+  "description": "Selected repository, branch, optional root directory, and pinned commit for a project.",
+  "type": "object",
+  "required": ["sourceId", "projectId", "installationId", "repositoryFullName", "branch", "commitSha", "state"],
+  "properties": {
+    "sourceId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "installationId": {"type": "string"},
+    "repositoryId": {"type": "string"},
+    "repositoryFullName": {"type": "string"},
+    "branch": {"type": "string"},
+    "rootDirectory": {"type": "string"},
+    "commitSha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "manifestSource": {"type": "string", "enum": ["bahaycloud-yaml", "detected"]},
+    "detectedStack": {"type": "string"},
+    "state": {"type": "string", "enum": ["pending", "active", "archived"]},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "updatedAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

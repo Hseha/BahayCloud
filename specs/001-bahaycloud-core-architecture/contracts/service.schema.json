@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/service.schema.json",
+  "title": "Service Contract",
+  "description": "Runnable process within a project, such as a web process, worker, or scheduler.",
+  "type": "object",
+  "required": ["serviceId", "projectId", "name", "kind", "state"],
+  "properties": {
+    "serviceId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "name": {"type": "string"},
+    "kind": {"type": "string", "enum": ["web", "worker", "scheduler"]},
+    "artifactReference": {"type": "string"},
+    "imageReference": {"type": "string"},
+    "command": {"type": "string"},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "healthCheck": {"type": "string"},
+    "replicaCount": {"type": "integer", "minimum": 0, "default": 1},
+    "state": {"type": "string", "enum": ["provisioning", "active", "idle", "stopped", "failed"]}
+  },
+  "additionalProperties": false
+}

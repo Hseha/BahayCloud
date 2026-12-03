@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/project-env-var.schema.json",
+  "title": "Project Environment Variable Contract",
+  "description": "Named runtime setting injected into a project. Secret values are never stored here.",
+  "type": "object",
+  "required": ["variableId", "projectId", "name", "source", "availability"],
+  "properties": {
+    "variableId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "source": {"type": "string", "enum": ["platform", "manual", "secret"]},
+    "secretReference": {"type": "string"},
+    "availability": {"type": "string", "enum": ["available", "unavailable", "required"]},
+    "createdAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

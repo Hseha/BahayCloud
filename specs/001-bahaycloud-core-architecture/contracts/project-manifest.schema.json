@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/project-manifest.schema.json",
+  "title": "Project Manifest Contract",
+  "description": "Authoritative bahaycloud.yaml manifest when present in a repository.",
+  "type": "object",
+  "required": ["manifestId", "projectId", "version"],
+  "properties": {
+    "manifestId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "version": {"type": "string"},
+    "buildMethod": {"type": "string", "enum": ["dockerfile", "buildpack"]},
+    "rootDirectory": {"type": "string"},
+    "entrypoint": {"type": "string"},
+    "environment": {"type": "array", "items": {"type": "string"}},
+    "createdAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

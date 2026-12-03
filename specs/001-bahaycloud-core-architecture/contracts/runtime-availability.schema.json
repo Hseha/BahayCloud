@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/runtime-availability.schema.json",
+  "title": "Runtime Variable Availability Contract",
+  "description": "Administrator- and student-safe view of injected runtime variables. Exposes names and availability only; never values.",
+  "type": "object",
+  "required": ["deploymentId", "variables"],
+  "properties": {
+    "deploymentId": {"type": "string"},
+    "variables": {
+      "type": "object",
+      "required": ["PORT", "DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"],
+      "properties": {
+        "PORT": {"type": "boolean"},
+        "DB_HOST": {"type": "boolean"},
+        "DB_PORT": {"type": "boolean"},
+        "DB_DATABASE": {"type": "boolean"},
+        "DB_USERNAME": {"type": "boolean"},
+        "DB_PASSWORD": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

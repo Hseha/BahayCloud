@@ -10,19 +10,6 @@
     "state": {
       "type": "string",
       "enum": ["queued", "preflight", "building", "provisioning", "active", "idle", "stopped", "failed", "cancelled"]
-    },
-    "runtimeVariables": {
-      "type": "object",
-      "description": "Standardized runtime variables injected by the platform.",
-      "properties": {
-        "DB_HOST": {"type": "string"},
-        "DB_PORT": {"type": ["integer", "string"]},
-        "DB_DATABASE": {"type": "string"},
-        "DB_USERNAME": {"type": "string"},
-        "DB_PASSWORD": {"type": "string"},
-        "PORT": {"type": ["integer", "string"]}
-      },
-      "additionalProperties": false
     }
   },
   "additionalProperties": false

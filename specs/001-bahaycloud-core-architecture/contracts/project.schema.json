@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/project.schema.json",
+  "title": "Project Contract",
+  "description": "Tenant-owned deployable application with services, routes, data, and quotas.",
+  "type": "object",
+  "required": ["projectId", "tenantId", "ownerId", "name", "slug", "lifecycleState"],
+  "properties": {
+    "projectId": {"type": "string"},
+    "tenantId": {"type": "string"},
+    "ownerId": {"type": "string"},
+    "name": {"type": "string"},
+    "slug": {"type": "string"},
+    "lifecycleState": {"type": "string", "enum": ["provisioning", "active", "idle", "stopped", "failed"]},
+    "memoryLimitMb": {"type": "integer", "minimum": 64},
+    "cpuCores": {"type": "number", "minimum": 0.01},
+    "maxPids": {"type": "integer", "minimum": 1},
+    "storageLimitGb": {"type": "integer", "minimum": 1},
+    "repositorySourceId": {"type": "string"},
+    "routeSet": {"type": "array", "items": {"type": "string"}},
+    "serviceSet": {"type": "array", "items": {"type": "string"}},
+    "createdAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

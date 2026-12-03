@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/deployment-trigger.schema.json",
+  "title": "Deployment Trigger Contract",
+  "description": "Records why a deployment was requested for a pinned commit.",
+  "type": "object",
+  "required": ["triggerId", "projectId", "sourceId", "triggerType", "commitSha", "state"],
+  "properties": {
+    "triggerId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "sourceId": {"type": "string"},
+    "triggerType": {"type": "string", "enum": ["manual", "webhook", "redeploy"]},
+    "commitSha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "actor": {"type": "string"},
+    "state": {"type": "string", "enum": ["queued", "running", "succeeded", "failed", "cancelled"]},
+    "createdAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

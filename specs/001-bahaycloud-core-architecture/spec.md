@@ -87,6 +87,21 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 
 ---
 
+### User Story 6 - GitHub-Connected Deployment (Priority: P1)
+
+A signed-in student connects GitHub through the hosted portal, selects a repository, branch, and optional root directory, and deploys the pinned commit without an administrator manually copying code or managing tokens.
+
+**Why this priority**: This is the primary end-to-end demonstration journey and replaces manual Git/upload handling with a secure, repeatable flow.
+
+**Independent Test**: Sign in to the public portal, connect a GitHub App installation, deploy a sample repository, then push a new commit and verify optional redeployment and duplicate-webhook handling.
+
+**Acceptance Scenarios**:
+
+1. **Given** a signed-in student, **When** they choose `Connect GitHub`, **Then** the platform uses a GitHub App installation and never requests or stores a personal access token.
+2. **Given** a repository, branch, and optional root directory are selected, **When** deployment starts, **Then** the platform pins the commit SHA and runs pre-flight and the existing deployment pipeline against that commit.
+3. **Given** a valid signed push webhook for an opted-in repository, **When** the delivery is new, **Then** a deployment may be queued; a duplicate delivery ID is ignored.
+4. **Given** the portal is public at `/bahaycloud/`, **When** an unauthenticated visitor arrives, **Then** they can reach sign-in but cannot access tenant data or administrator actions.
+
 ### Edge Cases
 
 - A repository includes a prohibited pattern only in a generated, ignored, standard third-party dependency, or documentation-only location.
@@ -98,6 +113,11 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 - Administrator telemetry is unavailable or partially stale.
 - A workspace contains secrets, but the administrator has elevated host privileges outside the application interface.
 - A workspace becomes inactive for an extended period while host memory is needed for active workloads or host operations.
+- A GitHub App installation is revoked, suspended, or missing repository access while a deployment is pending.
+- A webhook is replayed, duplicated, oversized, or signed with the wrong secret.
+- A repository is too large or exceeds clone-depth and file-count bounds.
+- A project cannot run under a path prefix and must fall back to the dedicated `8443` root route.
+- A mobile artifact fails checksum, MIME/size, malware, or signing validation.
 
 ## Requirements *(mandatory)*
 
@@ -116,7 +136,7 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 - **FR-011**: The platform MUST reject deployment configurations that request host network bindings.
 - **FR-012**: The platform MUST reject tracked application source or deployment/configuration files containing unsafe system execution calls.
 - **FR-013**: Static pre-flight inspection MUST exclude standard third-party dependency directories and documentation-only references where applicable, and MUST redact all detected secret values from rejection logs. A rejection MUST identify the prohibited pattern category and provide actionable remediation guidance.
-- **FR-014**: Every tenant workspace MUST enforce administrator-configurable hard limits for memory, CPU, process count, log size, and disk usage. Defaults MUST be 512 MB RAM, 0.5 CPU cores, 100 maximum processes (PIDs), log rotation capped at 10 MB per file and 2 retained files, and a 20 GB storage ceiling.
+- **FR-014**: Every tenant workspace MUST enforce administrator-configurable hard limits for memory, CPU, process count, log size, and disk usage. Defaults MUST be 768 MB RAM, 0.5 CPU cores, 150 maximum processes (PIDs), log rotation capped at 10 MB per file and 2 retained files, and a 20 GB storage ceiling.
 - **FR-015**: The platform MUST prevent direct network visibility or reachability between tenant workspaces.
 - **FR-016**: The platform MUST route authorized traffic to deployed applications dynamically rather than by direct host port binding.
 - **FR-017**: The platform MUST execute pre-flight scans and builds sequentially through a controlled queue.
@@ -136,6 +156,41 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 - **FR-031**: Generated database credentials MUST remain outside repository source and administrator-facing telemetry and status views.
 - **FR-032**: When a workspace is inactive, the platform SHOULD release or idle runtime memory and processes while preserving workspace data and allowing the workspace to restart when requested.
 
+### Architecture Clarifications (2026-12-03)
+
+These requirements close gaps between the original behavioral specification and the verified target host. They remain technology-neutral.
+
+- **FR-033**: The platform MUST authenticate users, authorize actions by role (`student` or `admin`), and associate every workspace with an owning tenant.
+- **FR-034**: The platform MUST accept repository submissions by reference or upload, pin a branch and commit, and inspect only tracked files during pre-flight.
+- **FR-035**: The platform MUST build with a declared or detected build method and enforce a build resource cap and timeout.
+- **FR-036**: The platform MUST assign unique per-deployment routes, provide TLS for authorized access, resolve route conflicts deterministically, and support both private and explicitly enabled public exposure.
+- **FR-037**: The platform MUST store generated credentials in a secret store and MUST NOT expose secret values through status, telemetry, or administrator interfaces.
+- **FR-038**: The platform MUST enforce aggregate admission control so new workspaces and builds cannot exceed host capacity.
+- **FR-039**: The platform MUST measure workspace storage with a filesystem-level quota mechanism and block deployments at or above 20 GB.
+- **FR-040**: The platform MUST provision a workspace-private database namespace with unique credentials on a shared database server.
+- **FR-041**: The platform MUST apply runtime isolation and least-privilege hardening in addition to static pre-flight inspection.
+- **FR-042**: The platform MUST support deployment rollback, redeploy, cleanup of failed provisioning, and health/readiness gating.
+- **FR-043**: The platform MUST persist heavy-task queue state across restarts and enforce task timeouts, cancellation, and bounded retries.
+- **FR-044**: The platform MUST collect telemetry with explicit units, sampling, retention, and live/stale/unavailable state, and MUST audit administrator actions.
+- **FR-045**: The platform MUST back up workspace data and databases and MUST provide a tested restore path.
+- **FR-046**: The platform MUST apply RA 10173 controls for consent, retention, breach response, and data-subject requests.
+- **FR-047**: The platform MUST define acceptable-use, abuse-response, takedown, and workspace decommissioning behavior.
+- **FR-048**: The platform MUST provide automated validation for pre-flight coverage, cross-tenant denial, resource limits, admission control, queue serialization, backup and restore, and low-spec responsiveness.
+- **FR-049**: The platform MUST provide a public portal at `/bahaycloud/` with invite-only accounts, server-side sessions, and a GitHub connection entry point; administrator access MUST remain tailnet-only on `10001`.
+- **FR-050**: The platform MUST integrate with GitHub through a GitHub App, MUST NOT require or persist a personal access token, and MUST mint short-lived installation tokens on demand while storing only the GitHub account and installation identifiers.
+- **FR-051**: The platform MUST let a signed-in user select a repository, branch, and optional root directory, MUST pin the commit SHA, and MUST read `bahaycloud.yaml` when present or detect the stack with Dockerfile-first and buildpack fallback.
+- **FR-052**: The platform MUST receive signed GitHub webhooks for push, installation, and installation-repository events, MUST verify HMAC SHA-256 in constant time, MUST bound request size, and MUST deduplicate by delivery ID.
+- **FR-053**: The tenant database MUST run as a containerized MariaDB instance on a dedicated private network, MUST not publish a host port, MUST provide one database and one user per workspace, and MUST NOT grant cross-database access.
+- **FR-054**: The platform MUST enforce the 20 GB workspace ceiling through ext4 project quotas on `/mnt/cloud_storage/projects`, with project IDs and quota accounting that survive restarts.
+- **FR-055**: The host MUST provide rootless Podman with lingering, an inbound nftables firewall, Caddy, restic, quota tooling, and current security patches before the platform is considered deployable.
+- **FR-056**: The portal MUST send HSTS, a nonce- or hash-based CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, `frame-ancestors 'none'`, and `X-XSS-Protection: 0`; session cookies MUST be `Secure`, `HttpOnly`, `SameSite=Lax`, and uniquely named.
+- **FR-057**: The platform MUST store secrets with `0600` permissions and MUST include them only in encrypted backups; full-disk encryption is deferred and MUST be documented as a residual risk.
+- **FR-058**: FileBrowser MUST be stopped for the demo or restricted to `/mnt/cloud_storage/shared` with no access to tenant project directories, and MUST remain tailnet-only.
+- **FR-059**: The platform MUST preserve omnivote at `/`, classmate at `/classmate/`, the portal at `/bahaycloud/`, a dedicated `8443` root fallback, FileBrowser on `10000`, and administration on `10001`; the omnivote migration MUST preserve its root URL, `APP_KEY`, and API compatibility.
+- **FR-060**: The platform MUST enforce a two-active-project demo cap and MUST refuse a third project before provisioning.
+- **FR-061**: The platform MUST validate mobile artifacts by size, MIME type, checksum, malware scan or documented manual approval, and signature; accepted artifacts MUST be served as attachments.
+- **FR-062**: The platform MUST cap the journal at 200 MB, sample telemetry at 15 seconds or slower, serialize builds at 768 MB and 1 CPU for at most 30 minutes, and enable PHP OPcache plus Laravel production caches.
+
 ### Key Entities *(include if feature involves data)*
 
 - **Tenant Workspace**: A separately governed student environment with resource limits, network isolation, storage usage, deployed applications, and task history.
@@ -146,6 +201,16 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 - **Resource Limit**: The approved memory, CPU, process, log, and disk boundaries assigned to a workspace.
 - **Telemetry Record**: Operational host or workspace CPU, RAM, disk, and health data available to administration.
 - **Mock Upgrade**: A demonstration-only GCash/Maya upgrade option with no real payment processing.
+- **GitHub Connection**: A GitHub App installation linked to a signed-in account without a personal access token.
+- **Repository Source**: The selected repository, branch, optional root directory, and pinned commit SHA.
+- **Deployment Trigger**: A manual or webhook-initiated request to deploy a pinned commit.
+- **Webhook Delivery**: A signed GitHub event identified by delivery ID for deduplication.
+- **Project Environment Variable**: A named, non-secret or secret-backed setting injected into a project runtime.
+- **Project**: A tenant-owned deployable application with services, routes, data, and quotas.
+- **Service**: A runnable process within a project, such as a web process, worker, or scheduled task.
+- **Service Route**: The path- or host-based mapping from public or tailnet traffic to a service.
+- **Mobile Artifact**: A validated APK or related binary served as a download attachment.
+- **Migration Run**: A tracked import of an existing application, including its database and storage.
 
 ## Success Criteria *(mandatory)*
 
@@ -160,6 +225,19 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 - **SC-007**: The platform remains responsive for administrative health checks while heavy tasks are queued or running.
 - **SC-008**: In privacy testing, no tenant database record, application secret, or generated database password is exposed through administrator telemetry or status views.
 - **SC-009**: 90% of students receive a clear, actionable pre-flight rejection and can correct the identified issue without administrator help.
+- **SC-010**: 100% of unauthenticated or unauthorized requests to tenant data and administrator actions are denied in validation testing.
+- **SC-011**: 100% of route conflicts are rejected deterministically and never serve the wrong tenant.
+- **SC-012**: 100% of attempted deployments beyond the configured aggregate capacity are refused before provisioning.
+- **SC-013**: A documented restore drill restores a workspace and its database within the stated RTO.
+- **SC-014**: No generated credential or secret value appears in any status, telemetry, administrator payload, or log during privacy testing.
+- **SC-015**: At least 95% of signed-in students complete GitHub connection, repository selection, and deployment without administrator intervention.
+- **SC-016**: 100% of deployments record and build the pinned commit SHA selected by the user.
+- **SC-017**: 100% of invalid webhook signatures are rejected and 100% of duplicate delivery IDs are ignored without a second deployment.
+- **SC-018**: No personal access token is requested, persisted, logged, or exposed in repository clone URLs or process arguments during validation.
+- **SC-019**: 100% of attempts to activate a third project are refused before provisioning.
+- **SC-020**: 100% of attempts to reach MariaDB from the host public interface or another tenant's database are denied.
+- **SC-021**: 100% of portal responses include the required security headers and session cookies include the required flags.
+- **SC-022**: The host readiness audit passes every P0 check before the demo, including rootless Podman, lingering, quotas, firewall, Caddy, restic, updated packages, and journal limits.
 
 ## Assumptions
 
@@ -172,3 +250,6 @@ A workspace tracks storage against a 20 GB limit. Reaching or exceeding the limi
 - A repository may use any language or runtime if it conforms to the behavioral deployment, environment, and security contracts.
 - Pre-flight inspection covers tracked application source and deployment/configuration artifacts relevant to the prohibited patterns, while excluding standard third-party dependency directories and documentation-only references where applicable.
 - Inactive workspaces are eligible for idle or stopped runtime state to preserve low-spec host memory; storage and recovery state remain governed by the workspace's 20 GB ceiling and tenant permissions.
+- The demo uses a GitHub App with access to the classmate and omnivote repositories and a scheduled omnivote cutover window.
+- The public portal is reachable through Tailscale Funnel, while administration and FileBrowser remain on the tailnet.
+- The classmate stack is not yet known; Dockerfile-first with buildpack fallback and the `8443` root fallback cover its base-path and runtime uncertainty.

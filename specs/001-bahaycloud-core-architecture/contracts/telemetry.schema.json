@@ -3,19 +3,37 @@
   "$id": "bahaycloud/telemetry.schema.json",
   "title": "Administrative Telemetry Contract",
   "type": "object",
-  "required": ["scopeId", "scopeType", "cpu", "memory", "disk", "health", "timestamp"],
+  "required": ["scopeId", "scopeType", "cpu", "memory", "disk", "health", "sourceState", "timestamp"],
   "properties": {
     "scopeId": {"type": "string"},
     "scopeType": {
       "type": "string",
       "enum": ["host", "workspace"]
     },
-    "cpu": {"type": "number", "minimum": 0},
-    "memory": {"type": "number", "minimum": 0},
-    "disk": {"type": "number", "minimum": 0},
+    "cpu": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "CPU utilization as a percentage of the scope's assigned CPU."
+    },
+    "memory": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Memory usage in bytes."
+    },
+    "disk": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Disk usage in bytes."
+    },
     "health": {
       "type": "string",
       "enum": ["healthy", "degraded", "unavailable", "paused"]
+    },
+    "sourceState": {
+      "type": "string",
+      "enum": ["live", "stale", "unavailable"],
+      "description": "Whether the values are current, stale, or unavailable. Consumers MUST NOT present stale or unavailable values as live."
     },
     "timestamp": {"type": "string", "format": "date-time"}
   },

@@ -13,11 +13,12 @@ This design is an implementation-neutral behavioral specification. It does not s
 
 BahayCloud provides a smooth Git-to-live-URL experience for students on a self-hosted PaaS:
 
-1. A student submits a repository.
-2. BahayCloud records the submission and starts a serialized heavy-task workflow.
-3. Static pre-flight inspection completes before build or workspace provisioning.
-4. A passed submission builds, provisions an isolated workspace and optional persistence, registers a route, and becomes active.
-5. The student receives a live route and clear deployment status without configuring a host port or server process.
+1. A student signs in to the public portal at `/bahaycloud/` and connects GitHub through a GitHub App.
+2. The student selects a repository, branch, and optional root directory; BahayCloud pins the commit.
+3. BahayCloud records the submission and starts a serialized heavy-task workflow.
+4. Static pre-flight inspection completes before build or workspace provisioning.
+5. A passed submission builds, provisions an isolated workspace and optional persistence, registers a route, and becomes active.
+6. The student receives a live route and clear deployment status without configuring a host port or server process.
 
 The experience follows convention over configuration:
 
@@ -25,6 +26,17 @@ The experience follows convention over configuration:
 - Persistence requirements use standardized runtime contracts rather than manual repository `.env` files.
 - Applications receive runtime routing and database information from the platform.
 - Deployment instructions remain behavioral and do not assume a language or framework.
+
+### GitHub Connection and Portal
+
+- The portal is public at `/bahaycloud/`, sign-in is invite-only, and administration stays on the tailnet at `10001`.
+- `Connect GitHub` starts a GitHub App installation flow; the platform never asks for a personal access token.
+- The platform stores the GitHub account ID and installation ID, and mints short-lived installation tokens on demand.
+- Repository selection records the repository, branch, optional root directory, and pinned commit SHA.
+- `bahaycloud.yaml` is authoritative when present; otherwise the platform detects the stack and proposes Dockerfile-first with buildpack fallback.
+- Signed webhooks for push, installation, and installation-repository events may trigger deployments; delivery IDs are deduplicated and HMAC SHA-256 is verified in constant time.
+- Cloning uses a token header and never puts a credential in the clone URL, command line, logs, or build environment.
+- The demo accepts at most two active projects: classmate and the migrated omnivote project.
 
 ### Deployment State Progression
 
@@ -104,9 +116,9 @@ Every tenant workspace receives administrator-configurable hard limits. Defaults
 
 | Resource | Default |
 |---|---|
-| Memory | 512 MB RAM |
+| Memory | 768 MB RAM |
 | CPU | 0.5 CPU cores |
-| Processes | 100 maximum PIDs |
+| Processes | 150 maximum PIDs |
 | Logs | 10 MB maximum per file × 2 retained files |
 | Storage | 20 GB total per workspace |
 
@@ -123,6 +135,19 @@ Each workspace has:
 - Dynamic authorized routing to an application.
 
 Public traffic reaches applications through registered routes; applications are not required to bind directly to a fixed host port. Host routing metadata and tenant route identity are managed by the network component.
+
+Demo routes:
+
+| Public route | Target |
+|---|---|
+| `/` | omnivote, frozen to preserve mobile and API clients |
+| `/bahaycloud/` | portal, API, GitHub callback, and webhook |
+| `/classmate/` | classmate project |
+| `8443/` | root fallback for a project without path-prefix support |
+| `10000/` | FileBrowser, tailnet only |
+| `10001/` | break-glass administration, tailnet only |
+
+The tenant database runs in a container on a dedicated private network; project containers join that network plus their own workspace network. No database host port is published.
 
 ### Workspace Lifecycle
 
@@ -146,11 +171,13 @@ Idle handling must not delete tenant data. Restarts return the workspace to acti
 
 When a deployment requires persistence, database provisioning occurs before the application becomes active:
 
-1. Create an isolated database instance or namespace associated with the workspace.
+1. Create an isolated database and user namespace on the rootless MariaDB container.
 2. Generate a unique username and credential set for the deployment.
-3. Restrict database reachability to the workspace private network.
+3. Join the project only to the dedicated `bahay-db` network and its own workspace network.
 4. Inject standardized runtime variables into the application environment.
 5. Start the application only after the variable contract is available.
+
+The MariaDB container has a 384 MB limit, no published host port, `innodb_buffer_pool_size=256M`, `max_connections=50`, `innodb_log_file_size=128M`, `tmp_table_size=32M`, `max_heap_table_size=32M`, `table_open_cache=400`, and `join_buffer_size=1M`. Grants are limited to the owning database; cross-database grants are denied.
 
 The standard variable contract is:
 
@@ -195,10 +222,13 @@ Detected secret values must never appear in persisted findings, rejection respon
 
 The workspace storage ceiling is 20 GB. Storage usage is measured continuously enough to prevent a race at deployment time:
 
+- Workspace data lives under `/mnt/cloud_storage/projects` with ext4 `prjquota`.
+- Each project receives a project ID and a 20 GB quota that survives restarts.
 - Below 20 GB: deployment may proceed after pre-flight, isolation, and resource checks pass.
 - At or above 20 GB: new deployments are blocked.
 - The workspace dashboard and deployment workflow show usage against the 20 GB limit.
 - A quota block produces a mock upgrade flow.
+- FileBrowser is stopped for the demo; if retained, it is restricted to `/mnt/cloud_storage/shared` and cannot read tenant project directories.
 
 The mock GCash/Maya flow is an academic demonstration only:
 
@@ -232,6 +262,14 @@ Administrators may not view:
 - Secret-bearing environment values.
 
 Physical or root OS access on the self-hosted server is outside the platform authorization boundary and is governed separately by host operational controls, secure host administration, and organizational procedure.
+
+### Portal Security Headers and Sessions
+
+- HSTS, a nonce- or hash-based CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, and `frame-ancestors 'none'` are required.
+- `X-XSS-Protection: 0` is sent deliberately; CSP is the primary control.
+- Session cookies use `Secure`, `HttpOnly`, `SameSite=Lax`, a unique name, and a `__Host-` prefix where possible.
+- CSRF protection, rate limits, and constant-time webhook verification apply to authentication and public endpoints.
+- Secrets never appear in HTML, `localStorage`, status payloads, telemetry, logs, or build arguments.
 
 ### Workspace Dashboard
 
@@ -301,16 +339,23 @@ The design is ready only when the following checks pass:
 | Pre-flight gate | 100% of test submissions with FR-004–FR-012 patterns are rejected before build or provisioning; findings include category, path, redacted-secret status, and remediation |
 | Pre-flight scope | Standard third-party dependency directories and documentation-only references are excluded where applicable; ignored/generated paths do not produce false host-risk escalation |
 | Secret redaction | Rejection responses and persisted findings contain no detected secret value |
-| Two-workspace isolation | Direct network requests between two test workspaces fail 100% of the time; each workspace enforces 512 MB RAM, 0.5 CPU, 100 PIDs, 10 MB × 2 logs, and administrator-configurable limits within host capacity |
+| Two-workspace isolation | Direct network requests between two test workspaces fail 100% of the time; each workspace enforces 768 MB RAM, 0.5 CPU, 150 PIDs, 10 MB × 2 logs, and administrator-configurable limits within host capacity |
 | Dynamic routing | Authorized users receive a live route for active deployments without direct host-port binding |
-| Database provisioning | Persistent deployments receive a workspace-only database/namespace and unique credentials |
+| Route topology | `/` serves omnivote, `/bahaycloud/` serves the portal, `/classmate/` serves classmate, `8443` is the root fallback, and `10000`/`10001` are tailnet-only |
+| GitHub flow | A signed-in student connects a GitHub App, selects a repository, pins a commit, and deploys without a personal access token |
+| Webhook security | Invalid signatures are rejected and duplicate delivery IDs do not create duplicate deployments |
+| Database provisioning | Persistent deployments receive a workspace-only database/namespace and unique credentials on a containerized MariaDB with no host port |
+| Database isolation | No cross-database grants or host-interface access are possible |
 | Zero-config environment | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and `PORT` are available at runtime without tracked repository `.env` configuration |
 | Serialized queue | With concurrent submissions on reference hardware, exactly one pre-flight/build heavy task runs at a time and queued work resumes after success, failure, or cancellation |
 | Low-spec responsiveness | Administrative health checks remain responsive while heavy work is queued or running on 2-core/~3.7 GB reference hardware |
 | Admin privacy | Administrator UI and APIs expose only permitted host/workspace telemetry and no tenant database rows, application secrets, or generated passwords |
-| 20 GB quota | 100% of new deployment attempts are blocked at or above 20 GB |
+| 20 GB quota | 100% of new deployment attempts are blocked at or above 20 GB, with filesystem project quotas enabled |
 | Mock paywall | GCash/Maya options appear for quota blocks without collecting real payment details or executing transactions |
 | Idle reclamation | Inactive workspaces can release runtime memory/processes and restart without deleting persistent data |
+| Portal security | All portal responses carry the required headers, cookies carry the required flags, and secrets are absent from client storage and logs |
+| Two-project cap | A third active project is refused before provisioning |
+| FileBrowser isolation | FileBrowser is stopped or restricted to the shared directory and cannot read tenant project data |
 
 ## Traceability
 
@@ -323,3 +368,6 @@ The design is ready only when the following checks pass:
 - `FR-027`: 2-core/~3.7 GB host operability.
 - `FR-028`–`FR-031`: isolated persistence, unique credentials, environment injection, and credential secrecy.
 - `FR-032`: inactive workspace memory/process reclamation with data preservation.
+- `FR-033`–`FR-048`: architecture clarifications for identity, submission, build, routes, secrets, admission, quotas, database, hardening, lifecycle, queue, telemetry, backup, privacy, and validation.
+- `FR-049`–`FR-062`: public portal, GitHub App flow, signed webhooks, containerized MariaDB, project quotas, host readiness, portal security, encrypted secrets, FileBrowser isolation, route topology, two-project cap, mobile artifacts, and performance limits.
+- `SC-015`–`SC-022`: end-to-end GitHub flow, pinned commits, webhook safety, no PATs, two-project cap, database isolation, security headers, and host readiness.

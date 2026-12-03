@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/migration.schema.json",
+  "title": "Migration Run Contract",
+  "description": "Tracks an import of an existing application, database, and storage.",
+  "type": "object",
+  "required": ["runId", "projectId", "sourceKind", "sourceReference", "state"],
+  "properties": {
+    "runId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "sourceKind": {"type": "string", "enum": ["database-dump", "storage-copy", "full-import"]},
+    "sourceReference": {"type": "string"},
+    "databaseDumpReference": {"type": "string"},
+    "storageReference": {"type": "string"},
+    "startedAt": {"type": "string", "format": "date-time"},
+    "completedAt": {"type": "string", "format": "date-time"},
+    "validationState": {"type": "string", "enum": ["pending", "validated", "failed"]},
+    "rollbackState": {"type": "string", "enum": ["none", "available", "completed"]},
+    "state": {"type": "string", "enum": ["planned", "running", "completed", "failed", "rolled-back"]}
+  },
+  "additionalProperties": false
+}

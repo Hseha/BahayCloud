@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/webhook-delivery.schema.json",
+  "title": "GitHub Webhook Delivery Contract",
+  "description": "Tracks signed GitHub webhook processing and delivery-ID deduplication.",
+  "type": "object",
+  "required": ["deliveryId", "eventType", "receivedAt", "processingState"],
+  "properties": {
+    "deliveryId": {"type": "string"},
+    "eventType": {"type": "string", "enum": ["push", "installation", "installation_repositories"]},
+    "action": {"type": "string"},
+    "repositoryFullName": {"type": "string"},
+    "installationId": {"type": "string"},
+    "signatureStatus": {"type": "string", "enum": ["valid", "invalid", "missing"]},
+    "bodySizeBytes": {"type": "integer", "minimum": 0},
+    "receivedAt": {"type": "string", "format": "date-time"},
+    "processingState": {"type": "string", "enum": ["received", "processed", "ignored", "rejected"]}
+  },
+  "additionalProperties": false
+}

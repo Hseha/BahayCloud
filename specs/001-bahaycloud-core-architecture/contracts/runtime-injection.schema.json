@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/runtime-injection.schema.json",
+  "title": "Runtime Injection Contract (Internal)",
+  "description": "Internal-only contract used to inject runtime variables into a workspace container. It MUST NOT be returned by status, telemetry, or administrator APIs. Values are resolved from the secret store at container start and are never persisted in repository source or logs.",
+  "type": "object",
+  "required": ["deploymentId", "workspaceId", "variables"],
+  "properties": {
+    "deploymentId": {"type": "string"},
+    "workspaceId": {"type": "string"},
+    "variables": {
+      "type": "object",
+      "required": ["PORT", "DB_HOST", "DB_PORT", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD"],
+      "properties": {
+        "PORT": {"type": ["integer", "string"]},
+        "DB_HOST": {"type": "string"},
+        "DB_PORT": {"type": ["integer", "string"]},
+        "DB_DATABASE": {"type": "string"},
+        "DB_USERNAME": {"type": "string"},
+        "DB_PASSWORD": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

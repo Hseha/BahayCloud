@@ -1,0 +1,236 @@
+{
+  ".specify/init-options.json": {
+    "mtime": 1796153679.3243275,
+    "seen": 1796156702.2795029,
+    "ast_hash": "132e4ed8140bca722e2f4a6997ca2636",
+    "semantic_hash": "132e4ed8140bca722e2f4a6997ca2636"
+  },
+  ".specify/integration.json": {
+    "mtime": 1796153679.2655494,
+    "seen": 1796156702.279517,
+    "ast_hash": "2434058d73151e84ce6d3224c238e0ed",
+    "semantic_hash": "2434058d73151e84ce6d3224c238e0ed"
+  },
+  ".specify/integrations/copilot.manifest.json": {
+    "mtime": 1796153679.264141,
+    "seen": 1796156702.2795236,
+    "ast_hash": "430c55a151bcd2953fe273f13e690688",
+    "semantic_hash": "430c55a151bcd2953fe273f13e690688"
+  },
+  ".specify/integrations/speckit.manifest.json": {
+    "mtime": 1796153679.3184624,
+    "seen": 1796156702.2795298,
+    "ast_hash": "449bb920eecac9c3506cbbee06fc5c5a",
+    "semantic_hash": "449bb920eecac9c3506cbbee06fc5c5a"
+  },
+  ".specify/memory/.constitution-template.json": {
+    "mtime": 1793810800.6585906,
+    "seen": 1796156702.2795355,
+    "ast_hash": "7e3332a78cec1722b4351c6bf52dfc51",
+    "semantic_hash": "7e3332a78cec1722b4351c6bf52dfc51"
+  },
+  ".specify/scripts/bash/check-prerequisites.sh": {
+    "mtime": 1793810800.6232626,
+    "seen": 1796156702.2795413,
+    "ast_hash": "1e3da665a8cb076af9d7c862dbd84fd5",
+    "semantic_hash": "1e3da665a8cb076af9d7c862dbd84fd5"
+  },
+  ".specify/scripts/bash/common.sh": {
+    "mtime": 1793810800.6265595,
+    "seen": 1796156702.279547,
+    "ast_hash": "da4d4e4c1b6c52769be18f528c22f362",
+    "semantic_hash": "da4d4e4c1b6c52769be18f528c22f362"
+  },
+  ".specify/scripts/bash/create-new-feature.sh": {
+    "mtime": 1793810800.624902,
+    "seen": 1796156702.279552,
+    "ast_hash": "10712c1574d33ad2172e1cfa5011a4aa",
+    "semantic_hash": "10712c1574d33ad2172e1cfa5011a4aa"
+  },
+  ".specify/scripts/bash/resolve-template.sh": {
+    "mtime": 1793810800.631321,
+    "seen": 1796156702.2795575,
+    "ast_hash": "8e3dfe574895c76bb9cd555fea0ce54d",
+    "semantic_hash": "8e3dfe574895c76bb9cd555fea0ce54d"
+  },
+  ".specify/scripts/bash/setup-plan.sh": {
+    "mtime": 1793810800.6300447,
+    "seen": 1796156702.2795632,
+    "ast_hash": "0a509dca68e823ab579ad941bb15691b",
+    "semantic_hash": "0a509dca68e823ab579ad941bb15691b"
+  },
+  ".specify/scripts/bash/setup-tasks.sh": {
+    "mtime": 1793810800.6282685,
+    "seen": 1796156702.2795687,
+    "ast_hash": "30ec558a29cb7cee770f6a1238a6e68b",
+    "semantic_hash": "30ec558a29cb7cee770f6a1238a6e68b"
+  },
+  ".specify/workflows/speckit/workflow.yml": {
+    "mtime": 1793810359.7741802,
+    "seen": 1796156702.2795746,
+    "ast_hash": "e85bd795c8a1bad1168a223eec732604",
+    "semantic_hash": "e85bd795c8a1bad1168a223eec732604"
+  },
+  ".specify/workflows/workflow-registry.json": {
+    "mtime": 1793810800.6554005,
+    "seen": 1796156702.2795799,
+    "ast_hash": "307a82bbaa814625448803f6041c1dfa",
+    "semantic_hash": "307a82bbaa814625448803f6041c1dfa"
+  },
+  "specs/001-bahaycloud-core-architecture/contracts/deployment.schema.json": {
+    "mtime": 1796149626.2986913,
+    "seen": 1796156702.2795854,
+    "ast_hash": "813747c038e31beb20bea446cb8494a3",
+    "semantic_hash": "813747c038e31beb20bea446cb8494a3"
+  },
+  "specs/001-bahaycloud-core-architecture/contracts/preflight-result.schema.json": {
+    "mtime": 1796148807.2782586,
+    "seen": 1796156702.2796385,
+    "ast_hash": "f90f6c7641a8559f5340393c3c67d17f",
+    "semantic_hash": "f90f6c7641a8559f5340393c3c67d17f"
+  },
+  "specs/001-bahaycloud-core-architecture/contracts/telemetry.schema.json": {
+    "mtime": 1796148813.273455,
+    "seen": 1796156702.2796464,
+    "ast_hash": "679f893964f071fb285130d619dd55fe",
+    "semantic_hash": "679f893964f071fb285130d619dd55fe"
+  },
+  ".github/skills/speckit-analyze/SKILL.md": {
+    "mtime": 1796153679.2206335,
+    "seen": 1796156702.2796516,
+    "ast_hash": "50a84372d5cdd9668957efca86dc6828",
+    "semantic_hash": "50a84372d5cdd9668957efca86dc6828"
+  },
+  ".github/skills/speckit-checklist/SKILL.md": {
+    "mtime": 1796153679.2514496,
+    "seen": 1796156702.279657,
+    "ast_hash": "635e5ab3a4e99f65ae9b6281aa6ceeed",
+    "semantic_hash": "635e5ab3a4e99f65ae9b6281aa6ceeed"
+  },
+  ".github/skills/speckit-clarify/SKILL.md": {
+    "mtime": 1796153679.229805,
+    "seen": 1796156702.2796624,
+    "ast_hash": "f39295544e2be25a9f4b4ffde341cb13",
+    "semantic_hash": "f39295544e2be25a9f4b4ffde341cb13"
+  },
+  ".github/skills/speckit-constitution/SKILL.md": {
+    "mtime": 1796153679.2359164,
+    "seen": 1796156702.2796814,
+    "ast_hash": "d652c621774524df62c7c1680614548f",
+    "semantic_hash": "d652c621774524df62c7c1680614548f"
+  },
+  ".github/skills/speckit-converge/SKILL.md": {
+    "mtime": 1796153679.2434921,
+    "seen": 1796156702.2796874,
+    "ast_hash": "a6e70d1300770b1dbc435d1599aad0c2",
+    "semantic_hash": "a6e70d1300770b1dbc435d1599aad0c2"
+  },
+  ".github/skills/speckit-implement/SKILL.md": {
+    "mtime": 1796153679.2397928,
+    "seen": 1796156702.2796926,
+    "ast_hash": "02728803cff0198ad92d278ce0904832",
+    "semantic_hash": "02728803cff0198ad92d278ce0904832"
+  },
+  ".github/skills/speckit-plan/SKILL.md": {
+    "mtime": 1796153679.246905,
+    "seen": 1796156702.279699,
+    "ast_hash": "f254b27310a808ce2f33bcc78ed18e7c",
+    "semantic_hash": "f254b27310a808ce2f33bcc78ed18e7c"
+  },
+  ".github/skills/speckit-specify/SKILL.md": {
+    "mtime": 1796153679.2564504,
+    "seen": 1796156702.2797046,
+    "ast_hash": "73d2c32f513330fd64e44e0a13f6001a",
+    "semantic_hash": "73d2c32f513330fd64e44e0a13f6001a"
+  },
+  ".github/skills/speckit-tasks/SKILL.md": {
+    "mtime": 1796153679.260285,
+    "seen": 1796156702.2797096,
+    "ast_hash": "515f99383f8329c551187c59a8bb70f0",
+    "semantic_hash": "515f99383f8329c551187c59a8bb70f0"
+  },
+  ".specify/memory/constitution.md": {
+    "mtime": 1793810800.657932,
+    "seen": 1796156702.279715,
+    "ast_hash": "dcefb6b60e7cb3db2e966977b6f02f18",
+    "semantic_hash": "dcefb6b60e7cb3db2e966977b6f02f18"
+  },
+  ".specify/templates/checklist-template.md": {
+    "mtime": 1793810800.6322649,
+    "seen": 1796156702.2797208,
+    "ast_hash": "5af23404f7e1314e93fab2bcfcfa5c23",
+    "semantic_hash": "5af23404f7e1314e93fab2bcfcfa5c23"
+  },
+  ".specify/templates/constitution-template.md": {
+    "mtime": 1793810800.6355388,
+    "seen": 1796156702.2797258,
+    "ast_hash": "dcefb6b60e7cb3db2e966977b6f02f18",
+    "semantic_hash": "dcefb6b60e7cb3db2e966977b6f02f18"
+  },
+  ".specify/templates/plan-template.md": {
+    "mtime": 1793810800.6330864,
+    "seen": 1796156702.279731,
+    "ast_hash": "311db0670c3d19d2f5b781de97529b79",
+    "semantic_hash": "311db0670c3d19d2f5b781de97529b79"
+  },
+  ".specify/templates/spec-template.md": {
+    "mtime": 1793810800.63387,
+    "seen": 1796156702.279736,
+    "ast_hash": "45ac8538bc1220324c9f0d610145b53f",
+    "semantic_hash": "45ac8538bc1220324c9f0d610145b53f"
+  },
+  ".specify/templates/tasks-template.md": {
+    "mtime": 1793810800.6347084,
+    "seen": 1796156702.2797413,
+    "ast_hash": "f8b4f62d384defa0a559bdbbaacb0540",
+    "semantic_hash": "f8b4f62d384defa0a559bdbbaacb0540"
+  },
+  "specs/001-bahaycloud-core-architecture/checklists/requirements.md": {
+    "mtime": 1796148471.9075418,
+    "seen": 1796156702.2797463,
+    "ast_hash": "8633a7482c5541ba1089ac2fd3748062",
+    "semantic_hash": "8633a7482c5541ba1089ac2fd3748062"
+  },
+  "specs/001-bahaycloud-core-architecture/data-model.md": {
+    "mtime": 1796149621.246665,
+    "seen": 1796156702.2797515,
+    "ast_hash": "86f5cae4d8cca6e8ec368c5289fd0a32",
+    "semantic_hash": "86f5cae4d8cca6e8ec368c5289fd0a32"
+  },
+  "specs/001-bahaycloud-core-architecture/design.md": {
+    "mtime": 1796151014.9403396,
+    "seen": 1796156702.279757,
+    "ast_hash": "3ab0846d4f883f133a7507fd962459ab",
+    "semantic_hash": "3ab0846d4f883f133a7507fd962459ab"
+  },
+  "specs/001-bahaycloud-core-architecture/plan.md": {
+    "mtime": 1796149616.7039309,
+    "seen": 1796156702.279762,
+    "ast_hash": "743ea4f4c298b7ac2255f093a05c1348",
+    "semantic_hash": "743ea4f4c298b7ac2255f093a05c1348"
+  },
+  "specs/001-bahaycloud-core-architecture/quickstart.md": {
+    "mtime": 1796149618.510086,
+    "seen": 1796156702.279767,
+    "ast_hash": "f723d6b0876fd9dc946f6f4a43ed1483",
+    "semantic_hash": "f723d6b0876fd9dc946f6f4a43ed1483"
+  },
+  "specs/001-bahaycloud-core-architecture/research.md": {
+    "mtime": 1796148792.599544,
+    "seen": 1796156702.2797725,
+    "ast_hash": "f10eca319a18ef7801542d0f1bf71d60",
+    "semantic_hash": "f10eca319a18ef7801542d0f1bf71d60"
+  },
+  "specs/001-bahaycloud-core-architecture/spec.md": {
+    "mtime": 1796148456.3077543,
+    "seen": 1796156702.2797775,
+    "ast_hash": "a69795fcdbff4b0fa5d6a8fc584cf1dd",
+    "semantic_hash": "a69795fcdbff4b0fa5d6a8fc584cf1dd"
+  },
+  "specs/001-bahaycloud-core-architecture/tasks.md": {
+    "mtime": 1796150126.1854105,
+    "seen": 1796156702.2797828,
+    "ast_hash": "b5d0b80e211fc108627a6ad70816b2ac",
+    "semantic_hash": "b5d0b80e211fc108627a6ad70816b2ac"
+  }
+}

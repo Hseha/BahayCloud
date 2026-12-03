@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/mobile-artifact.schema.json",
+  "title": "Mobile Artifact Contract",
+  "description": "Validated mobile binary offered as a download attachment.",
+  "type": "object",
+  "required": ["artifactId", "projectId", "filename", "sizeBytes", "mimeType", "checksum", "scanStatus", "signatureStatus", "state"],
+  "properties": {
+    "artifactId": {"type": "string"},
+    "projectId": {"type": "string"},
+    "filename": {"type": "string"},
+    "sizeBytes": {"type": "integer", "minimum": 0},
+    "mimeType": {"type": "string"},
+    "checksum": {"type": "string"},
+    "scanStatus": {"type": "string", "enum": ["clean", "infected", "pending", "manual-approved"]},
+    "signatureStatus": {"type": "string", "enum": ["valid", "invalid", "unsigned"]},
+    "storageReference": {"type": "string"},
+    "state": {"type": "string", "enum": ["uploaded", "validated", "published", "rejected"]},
+    "createdAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

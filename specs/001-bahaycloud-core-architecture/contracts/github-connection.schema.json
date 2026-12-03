@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bahaycloud/github-connection.schema.json",
+  "title": "GitHub Connection Contract",
+  "description": "Links a signed-in user to a GitHub App installation. No personal access tokens are stored.",
+  "type": "object",
+  "required": ["connectionId", "userId", "githubAccountId", "installationId", "state"],
+  "properties": {
+    "connectionId": {"type": "string"},
+    "userId": {"type": "string"},
+    "githubAccountId": {"type": "string"},
+    "installationId": {"type": "string"},
+    "repositorySelectionScope": {"type": "string", "enum": ["all", "selected"]},
+    "state": {"type": "string", "enum": ["active", "suspended", "revoked"]},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "updatedAt": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

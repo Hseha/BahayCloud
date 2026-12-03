@@ -21,7 +21,7 @@
 - [ ] T006 [P] Implement deployment state transitions from specs/001-bahaycloud-core-architecture/data-model.md in deployment/
 - [ ] T007 [P] Implement workspace lifecycle states, including provisioning, active, idle, stopped, and restart in workspace/
 - [ ] T008 [P] Implement bounded operational logging and log rotation defaults of 10 MB per file and 2 retained files in telemetry/
-- [ ] T009 Implement resource limit validation for 512 MB RAM, 0.5 CPU cores, 100 PIDs, 10 MB x 2 logs, and 20 GB storage in workspace/
+- [ ] T009 Implement resource limit validation for 768 MB RAM, 0.5 CPU cores, 150 PIDs, 10 MB x 2 logs, and 20 GB storage in workspace/
 - [ ] T010 [P] Implement storage usage measurement and immutable 20 GB quota snapshots in workspace/
 - [ ] T011 [P] Add privacy-safe API response filtering that permits only operational telemetry fields in telemetry/
 - [ ] T012 [P] Implement shared redaction utility that removes secret values and marks findings as redacted in deployment/
@@ -64,7 +64,7 @@
 
 ### Implementation for User Story 2
 
-- [ ] T024 [P] [US2] Implement private workspace runtime boundaries and default 512 MB RAM, 0.5 CPU, 100 PIDs limits in workspace/
+- [ ] T024 [P] [US2] Implement private workspace runtime boundaries and default 768 MB RAM, 0.5 CPU, 150 PIDs limits in workspace/
 - [ ] T025 [P] [US2] Implement private tenant network boundaries that deny direct cross-workspace visibility in network/
 - [ ] T026 [US2] Implement dynamic route registration and lookup without direct host-port binding in network/
 - [ ] T027 [P] [US2] Implement isolated database or namespace provisioning for persistence-requiring deployments in database/
@@ -149,6 +149,56 @@
 - [ ] T059 Run privacy, isolation, quota, queue, low-spec resource, and contract validation suites in tests/
 - [ ] T060 Update feature documentation with implemented interfaces and validation results in specs/001-bahaycloud-core-architecture/
 
+## Phase 9: Operational, Security, and Host Readiness (Architecture Clarifications)
+
+**Purpose**: Close the gaps identified between the behavioral specification and the verified target host (`nyx@100.84.115.25`). These tasks implement FR-033 through FR-062.
+
+- [ ] T061 Install `podman uidmap fuse-overlayfs slirp4netns passt netavark aardvark-dns` on the target host, enable user lingering, and verify rootless cgroup limits and per-network isolation with a smoke test (FR-027, FR-038)
+- [ ] T062 Implement local accounts, Argon2 password hashing, server-side sessions, and `student`/`admin` roles in administration/ (FR-033)
+- [ ] T063 Enforce tenant ownership and API-layer authorization for every workspace and administrative action in administration/ (FR-033)
+- [ ] T064 Implement an append-only administrator and security audit log with redacted context in telemetry/ (FR-044)
+- [ ] T065 Implement repository ingestion by URL or upload with branch/commit pinning, tracked-file enumeration, and size/archive limits in deployment/ (FR-034)
+- [ ] T066 Implement Dockerfile-first builds with buildpack fallback, memory/CPU caps, and timeouts in deployment/ (FR-035)
+- [ ] T067 Implement artifact storage and cleanup for successful and failed builds in deployment/ (FR-035)
+- [ ] T068 Implement dynamic routing through an internal loopback router and Tailscale Serve/Funnel exposure modes with deterministic route-conflict rejection in network/ (FR-036)
+- [ ] T069 Implement TLS and exposure policy, including edge authentication for Funnel demo routes in network/ (FR-036)
+- [ ] T070 Implement the rootless secret store, per-deployment credential generation, injection, and rotation in database/ (FR-037)
+- [ ] T071 Implement aggregate capacity budgeting and admission control for workspaces and builds in workspace/ (FR-038)
+- [ ] T072 Provision a dedicated workspace volume and enforce 20 GB filesystem project quotas in workspace/ (FR-039)
+- [ ] T073 Implement rootless MariaDB container provisioning on the dedicated `bahay-db` network with one database and one user per workspace, grants restricted to the owning database, no published host port, and MariaDB tuning (FR-040, FR-053)
+- [ ] T074 Implement runtime hardening: non-root containers, read-only root filesystem, dropped capabilities, seccomp defaults, egress policy, and rate limits in workspace/ (FR-041)
+- [ ] T075 Implement deployment rollback, redeploy, failed-provisioning cleanup, and health/readiness gating in deployment/ (FR-042)
+- [ ] T076 Implement idle-stop and wake-on-request behavior that preserves data in workspace/ (FR-032, FR-042)
+- [ ] T077 Implement durable SQLite queue state, crash recovery, task timeouts, cancellation propagation, idempotency, and bounded retries in deployment/ (FR-043)
+- [ ] T078 Implement telemetry units, sampling, retention, and live/stale/unavailable states in telemetry/ (FR-044)
+- [ ] T079 Implement nightly database dumps and workspace snapshots with restic/borg and a documented restore drill in workspace/ (FR-045)
+- [ ] T080 Implement RA 10173 consent, retention, breach-response, and data-subject controls in administration/ (FR-046)
+- [ ] T081 Implement acceptable-use, abuse-response, takedown, and workspace decommissioning behavior in administration/ (FR-047)
+- [ ] T082 Add automated validation for authentication, cross-tenant denial, resource limits, admission control, queue serialization, backup/restore, and low-spec responsiveness in tests/ (FR-048)
+- [ ] T083 Fix contracts: pre-flight severity, runtime-availability/runtime-injection split, telemetry units and source state, and API envelope in contracts/ (FR-013, FR-031, FR-044)
+- [ ] T084 Update spec, plan, research, data-model, quickstart, and checklist artifacts with the clarified decisions (FR-033–FR-048)
+- [ ] T085 Run the updated quickstart validation on `nyx@100.84.115.25` and record results (FR-048)
+
+## Phase 10: Portal, GitHub Integration, Database Containerization, FileBrowser Isolation, and Performance Hardening
+
+**Purpose**: Implement the approved demo topology and host-readiness decisions for FR-049 through FR-062 on `nyx@100.84.115.25`.
+
+- [ ] T086 Install rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, `aardvark-dns`, and Caddy; enable user lingering for `nyx`; verify rootless cgroup limits, private networks, and container isolation with a smoke test (FR-055)
+- [ ] T087 Enable ext4 `prjquota` on `/mnt/cloud_storage`, update `/etc/fstab`, remount or reboot, install `e2fsprogs`/`quota`, and verify per-project quotas with `repquota` (FR-054)
+- [ ] T088 Add an nftables firewall allowing SSH only from LAN/Tailscale, Funnel outbound only, and tailnet-only access to `10000`/`10001`; remove open host port exposure (FR-055)
+- [ ] T089 Disable host MariaDB, remove the conflicting bind-address configuration, deploy the rootless MariaDB container on `bahay-db` with a 384 MB limit and tuned buffer pool/connections/log/table cache, and verify per-project database/user isolation (FR-040, FR-053)
+- [ ] T090 Stop FileBrowser during the demo or restrict its root to `/mnt/cloud_storage/shared` with no access to `/mnt/cloud_storage/projects`; keep it tailnet-only on `10000` (FR-058)
+- [ ] T091 Fix PHP FPM/nginx upload limits, secure session cookies, OPcache/JIT, and `pm.max_children`; cap systemd journal at 200 MB; upgrade Tailscale, nginx security update, and Node build images to Node 22 LTS (FR-062)
+- [ ] T092 Install restic, create encrypted backup schedule for nightly database dumps and workspace snapshots, and run a restore drill (FR-045, FR-057)
+- [ ] T093 Implement the public portal at `/bahaycloud/` with invite-only accounts, server-side sessions, GitHub App connection, no personal access tokens, and short-lived installation tokens (FR-049, FR-050)
+- [ ] T094 Implement repository/branch/root-directory selection, commit SHA pinning, `bahaycloud.yaml` detection, Dockerfile-first/buildpack fallback, and signed GitHub webhook handling with HMAC constant-time verification, body bounds, and delivery-ID deduplication (FR-051, FR-052)
+- [ ] T095 Configure Caddy dynamic routing: omnivote `/`, portal `/bahaycloud/`, classmate `/classmate/`, `8443` root fallback, FileBrowser `10000` tailnet-only, administration `10001` tailnet-only; reject route conflicts deterministically (FR-059)
+- [ ] T096 Apply portal security headers, CSRF protection, rate limiting, and `Secure`/`HttpOnly`/`SameSite=Lax` session cookies (FR-056)
+- [ ] T097 Enforce the two-active-project demo cap and refuse a third project before provisioning (FR-060)
+- [ ] T098 Apply performance budget: 15-second telemetry sampling, serialized 768 MB/1 CPU/30-minute builds, PHP OPcache, Laravel config/route/view caches, Caddy compression, and journal cap (FR-062)
+- [ ] T099 Add validation tests for GitHub flow, portal security, FileBrowser isolation, MariaDB isolation, host readiness, quota, and two-project cap in tests/ (FR-048, FR-062)
+- [ ] T100 Run the updated quickstart validation on `nyx@100.84.115.25` and record results (FR-048)
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -157,6 +207,8 @@
 - Phase 2 foundational work depends on Phase 1 and blocks every user story.
 - User Stories 1-5 depend on Phase 2. They may proceed in parallel after foundation completion.
 - Phase 8 depends on all selected user stories completing.
+- Phase 9 depends on Phase 2 and the selected user stories; host readiness task T061 can start immediately.
+- Phase 10 depends on Phase 9 and implements the approved demo topology and host-readiness decisions.
 
 ### User Story Dependencies
 

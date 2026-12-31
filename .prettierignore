@@ -1,0 +1,16 @@
+node_modules/
+dist/
+administration/ui/dist/
+coverage/
+*.tsbuildinfo
+graphify-out/
+specs/
+.specify/
+AGENTS.md
+README.md
+docs/README.md
+docs/agent-policy.md
+.github/
+.copilot/
+.opencode/
+.cline/

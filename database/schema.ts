@@ -1,0 +1,81 @@
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS workspaces (
+  workspace_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  limits_json TEXT NOT NULL,
+  private_network_id TEXT NOT NULL,
+  storage_used_bytes INTEGER NOT NULL DEFAULT 0,
+  database_id TEXT,
+  active_deployment_ids_json TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS preflight_audits (
+  submission_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  repository_ref TEXT NOT NULL,
+  commit_sha TEXT,
+  outcome TEXT NOT NULL,
+  findings_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS preflight_audits_immutable_update
+BEFORE UPDATE ON preflight_audits
+BEGIN
+  SELECT RAISE(ABORT, 'preflight audit outcomes are immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS preflight_audits_immutable_delete
+BEFORE DELETE ON preflight_audits
+BEGIN
+  SELECT RAISE(ABORT, 'preflight audit outcomes are immutable');
+END;
+
+CREATE TABLE IF NOT EXISTS deployments (
+  deployment_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  submission_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  route_id TEXT,
+  last_accessed_at TEXT,
+  idle_since TEXT,
+  idle_timeout_seconds INTEGER NOT NULL DEFAULT 900,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS heavy_tasks (
+  task_id TEXT PRIMARY KEY,
+  task_type TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  completed_at TEXT,
+  outcome_summary TEXT
+);
+
+CREATE TABLE IF NOT EXISTS quota_snapshots (
+  snapshot_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  used_bytes INTEGER NOT NULL,
+  limit_bytes INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS quota_snapshots_immutable_update
+BEFORE UPDATE ON quota_snapshots
+BEGIN
+  SELECT RAISE(ABORT, 'quota snapshots are immutable');
+END;
+
+CREATE TRIGGER IF NOT EXISTS quota_snapshots_immutable_delete
+BEFORE DELETE ON quota_snapshots
+BEGIN
+  SELECT RAISE(ABORT, 'quota snapshots are immutable');
+END;
+`;

@@ -58,6 +58,18 @@
 
 **Alternatives considered**:
 - Deleting inactive workspace data: rejected because it is destructive.
+
+## Decision: Automatic sleep (scale-to-zero) and wake-on-request
+
+**Decision**: An `active` deployment with zero visitor inbound HTTP requests through Caddy for a configurable idle window (default 15 minutes) automatically becomes `idle` and stops its container via rootless Podman while preserving workspace storage, routes, metadata, and MariaDB data. Internal health probes and control-plane checks are excluded from visitor request counting. An inbound visitor request to an `idle` deployment triggers a deduplicated, health-gated wake to `active`; if startup exceeds 5 seconds, the platform returns HTTP 503 with `Retry-After` and an auto-refreshing "Waking up workspace..." status page. Wake re-checks aggregate capacity and failure leaves no partial state. `stopped` remains an explicit manual/administrative stop.
+
+**Rationale**: On a 2-core / ~3.7 GB host, idle student demos would otherwise hold 768 MB RAM and 0.5 CPU each and crowd out active work. Automatic sleep reclaims that allocation without data loss, while wake-on-request preserves the Git-to-live-URL experience. A 5-second threshold balances normal startup against a clean, explicit waiting state.
+
+**Alternatives considered**:
+- Always-on workspaces: rejected because two or more idle deployments exhaust host memory.
+- Manual stop only (`stopped`): rejected for inactive demos; retained for administrative control.
+- Redirect-only wake without status page: rejected because it gives poor feedback and complicates retries.
+- No health gate on wake: rejected because proxying before readiness produces avoidable errors.
 - Enforcing quota only at deployment start: rejected because usage may grow while workspaces are active.
 
 ## Decision: Rootless Podman as the isolation engine

@@ -10,7 +10,7 @@ BahayCloud will provide a self-hosted, multi-tenant PaaS control plane that prev
 
 ## Technical Context
 
-**Language/Version**: Implementation language and runtime remain intentionally unspecified (FR-001). The reference implementation decisions below are replaceable and do not change the behavioral contracts.
+**Language/Version**: Behavioral contracts remain language- and framework-neutral (FR-001). For this repository's implementation (see `docs/architecture/stack.md`), the selected stack is TypeScript on Node.js 22 LTS, Fastify, React + Vite (static bundle served by Caddy), SQLite WAL, AJV/Zod contract validation, and Vitest; these choices are replaceable and do not change the behavioral contracts. The reference implementation decisions below are replaceable and do not change the behavioral contracts.
 
 **Reference Implementation Decisions**:
 
@@ -174,7 +174,7 @@ The following sections close the gaps between the behavioral specification and t
 - Limits: 768 MB and 0.5 CPU per project; 768 MB and 1 CPU per build; 384 MB MariaDB; 128 MB control plane; 64 MB Caddy.
 - Serialize builds; use `nice`/`ionice`; cap telemetry at 15 seconds; cap logs at 10 MB x 2 and journal at 200 MB.
 - Enable PHP OPcache, Laravel config/route/view caches, and Caddy compression with immutable asset caching.
-- Prefer server-rendered portal pages and system fonts; avoid web fonts and continuous polling.
+- Prefer static React + Vite portal bundles served by Caddy and system fonts; avoid web fonts and continuous polling.
 
 ### Storage and Quota
 
@@ -212,6 +212,14 @@ The following sections close the gaps between the behavioral specification and t
 - Deployments support rollback, redeploy, and cleanup of failed provisioning.
 - Health and readiness gates activation; failed or cancelled deployments release resources and the queue worker.
 - Idle workspaces stop after a configurable timeout and restart on request without deleting data.
+- `idle` means an automatically slept deployment that wakes on inbound visitor request; `stopped` means a manual/administrative stop that requires an explicit start request.
+- Auto-sleep watcher and wake-on-request flow (FR-063, FR-064):
+  1. Caddy records the latest visitor inbound HTTP request timestamp (`last_accessed_at`) for each active deployment route. Internal platform health probes and control-plane checks are excluded from this timestamp.
+  2. A control-plane idle watcher checks active deployments on a fixed low-frequency interval (for example every 30 seconds). When `now - last_accessed_at` reaches the configurable idle window (default 900 seconds / 15 minutes) and no request is in flight, it transitions the deployment `active -> idle`, records `idle_since`, and stops the container through rootless Podman while preserving workspace storage, route/deployment metadata, and MariaDB data.
+  3. When a visitor request reaches an `idle` deployment's route, Caddy invokes the control-plane wake hook. The control plane atomically claims the wake, re-applies resource limits and isolation, verifies aggregate host capacity, transitions `idle -> active`, and starts the container via rootless Podman. Concurrent visitor requests for the same deployment share the single in-flight wake and never start duplicate containers.
+  4. The request waits for container health/readiness. If ready within 5 seconds, the request is proxied normally. If startup exceeds 5 seconds, Caddy returns HTTP `503` with `Retry-After` and an auto-refreshing "Waking up workspace..." status page that retries until the deployment is active.
+  5. If wake capacity is unavailable or container startup fails, the deployment is not left in a partial state: startup is cleaned up, the failure is audited and surfaced in status, and the visitor receives an actionable retryable response.
+  6. `stopped` deployments are never woken by visitor requests; they require an explicit manual/administrative start action.
 
 ### Queue Durability
 
@@ -236,7 +244,7 @@ The following sections close the gaps between the behavioral specification and t
 ### UI and UX Implementation
 
 - Pages: sign-in, GitHub connection, repository picker, deployment detail, runtime and database status, administrator telemetry, and account settings.
-- The portal is server-rendered with progressive enhancement; it does not ship a heavyweight SPA.
+- The portal is a static React + Vite bundle served by Caddy with progressive enhancement; keep it lightweight and avoid a heavyweight runtime bundle.
 - The client renders visible content first; logs are bounded and off-screen updates pause.
 - Polling is low-frequency; log streaming is opt-in; reduced-motion is respected.
 - Forms use labels, autocomplete, inline errors, focus management, and `aria-live` status updates.

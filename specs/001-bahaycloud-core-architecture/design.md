@@ -154,11 +154,11 @@ The tenant database runs in a container on a dedicated private network; project 
 ```text
 provisioning -> active -> idle
                        -> stopped
+idle   -> active automatically on inbound visitor request
 active <- stopped on explicit activation/request
-idle   -> active on request or eligible activity
 ```
 
-Inactive workspaces may transition to idle or stopped to release runtime memory and processes. The transition must preserve:
+`idle` denotes an automatically slept deployment that wakes on inbound visitor request (Caddy + control-plane wake hook, health-gated, 503 waking page after 5 seconds); `stopped` denotes a manual/administrative stop requiring explicit start. Visitor inbound HTTP request timestamps exclude internal health probes and control-plane checks. Idle watcher stops the container via rootless Podman after the configurable idle window (default 15 minutes) while preserving workspace storage, route/deployment metadata, and MariaDB data. Inactive workspaces may transition to idle or stopped to release runtime memory and processes. The transition must preserve:
 
 - Workspace storage and persistent application data.
 - Database or namespace state.

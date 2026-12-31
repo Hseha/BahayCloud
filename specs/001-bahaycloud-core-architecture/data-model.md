@@ -5,7 +5,7 @@
 - **Purpose**: Represents one student's isolated PaaS environment.
 - **Key fields**: workspace identifier, tenant identifier, lifecycle state, resource limits, private-network identifier, storage usage, database identifier, and active deployment identifiers.
 - **Validation**: One workspace belongs to one tenant; storage usage cannot exceed 20 GB for a new deployment; default and configured limits must fit host capacity.
-- **State transitions**: `provisioning` -> `active` -> `idle` or `stopped`; `stopped` -> `active` on request.
+- **State transitions**: `provisioning` -> `active` -> `idle` or `stopped`; `idle` -> `active` automatically on inbound visitor request; `stopped` -> `active` only on explicit start request. `idle` denotes an automatically slept deployment; `stopped` denotes a manual/administrative stop.
 
 ## Repository Submission
 
@@ -22,8 +22,8 @@
 ## Deployment
 
 - **Purpose**: Represents the requested runtime state of an application.
-- **Key fields**: deployment identifier, workspace identifier, repository submission identifier, state, routing identifier, resource usage snapshot, and quota snapshot.
-- **State transitions**: `queued` -> `preflight` -> `building` -> `provisioning` -> `active`; active deployments may become `idle` or `stopped`, and may return to `active`; failure or cancellation produces `failed` or `cancelled`.
+- **Key fields**: deployment identifier, workspace identifier, repository submission identifier, state, routing identifier, resource usage snapshot, quota snapshot, `last_accessed_at` (timestamp of the most recent visitor inbound HTTP request through Caddy, excluding internal health probes and control-plane checks), `idle_since` (timestamp when the deployment entered `idle`, nullable), and `idle_timeout_seconds` (configurable idle window, default 900 seconds / 15 minutes).
+- **State transitions**: `queued` -> `preflight` -> `building` -> `provisioning` -> `active`; `active` -> `idle` automatically after the configured idle window with zero visitor requests; `idle` -> `active` automatically on inbound visitor request (health-gated wake); `active` -> `stopped` and `stopped` -> `active` only by explicit manual/administrative start; failure or cancellation produces `failed` or `cancelled` from in-progress states. The container is stopped via rootless Podman on `active` -> `idle` and `active` -> `stopped` while persistent workspace storage, routes, metadata, and MariaDB data are preserved.
 
 ## Heavy Task
 

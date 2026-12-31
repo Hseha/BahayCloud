@@ -1,3 +1,53 @@
+## Mandatory Policy Reading
+
+Every AI agent and contributor **MUST** read `AGENTS.md` (and `docs/agent-policy.md` if referenced) in full before planning, running commands, or modifying any code, docs, or configuration files.
+
+## Task-Dependent Skill Usage (Token-Saving Policy)
+
+- **Use skills strictly depending on the task:** Only load a skill when the task genuinely requires that domain workflow. Skip skills for trivial edits, single-line fixes, routine Git commands, or simple Q&A to save tokens.
+- **Load only what matches the task (1–2 skills max; if a global skill isn't installed on a teammate's machine, continue using `AGENTS.md` and `specs/` rules):**
+  - **Spec-driven planning, tasks, or feature implementation:** `.github/skills/speckit-*`
+  - **Architecture mapping or broad codebase exploration:** `graphify`
+  - **Security, isolation, auth, secrets, or pre-flight gate work:** `security-audit`
+  - **Frontend React/Vite UI, forms, or accessibility work:** `modern-web-guidance` / `web-design-guidelines`
+  - **End-to-end UI/browser testing:** `webapp-testing`
+
+## Git Workflow & History Hygiene
+
+This policy is mandatory for all AI agents and contributors before and after editing any code, docs, or configuration files.
+
+### Pre-Edit Safety & Sync
+
+- Always run `git status` and `git branch -vv` first to inspect for untracked files, uncommitted changes, or stale branches.
+- If any untracked or uncommitted work exists, stop immediately, list the files, and ask the user how to proceed before modifying anything. Never stash, overwrite, or delete local work without explicit approval.
+- Sync `main` before branching:
+
+```sh
+git checkout main
+git fetch --prune origin
+git pull --ff-only origin main
+```
+
+### Feature Branch Isolation
+
+- Never commit directly to `main`.
+- Create a dedicated feature branch from updated `main` using `feat/...`, `fix/...`, or `docs/...` naming (for example `feat/<task-id>-<short-name>`) before editing any files.
+
+### Clean Commit History (Squash Workflow)
+
+- Squash messy work-in-progress or fixup commits on the feature branch into a single, descriptive Conventional Commit (`feat:`, `fix:`, `docs:`, `chore:`) before merging, or merge via GitHub **Squash and merge**.
+- Never force-push or rewrite history on `main`.
+
+### Post-Merge Cleanup
+
+After a PR is merged:
+
+```sh
+git checkout main
+git fetch --prune origin && git pull --ff-only origin main
+git branch -d <branch>
+```
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
@@ -5,7 +55,7 @@ This project has a knowledge graph at graphify-out/ with god nodes, community st
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 Rules:
-- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for architecture mapping or broad codebase exploration, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output. Skip graphify for trivial edits, routine Git commands, or simple Q&A per **Task-Dependent Skill Usage**.
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
@@ -36,12 +86,7 @@ Once an agent is done with their task, they **must run `graphify update .`** to 
 
 ### Pre-Work Uncommitted Work Inspection
 
-Before starting any work, agents must check for uncommitted changes:
-
-1. **Run `git status`** and inspect any uncommitted files.
-2. **Identify whether each uncommitted file should be committed** — if the changes are complete and intentional, commit them; if they are incomplete or experimental, flag them for review.
-3. **Create a feature branch if needed** — if committing or starting new work, create a feature branch first. **Never edit `main` directly.**
-4. **Only then proceed** with the assigned task on the feature branch.
+See **Git Workflow & History Hygiene** above. Before starting any work, run `git status` and `git branch -vv`; if any untracked or uncommitted work exists, stop immediately, list the files, and ask the user how to proceed. Never auto-commit, stash, overwrite, or delete uncommitted work without explicit approval. Only proceed on a feature branch created from updated `main`.
 
 ### Documentation Handoff
 
@@ -65,7 +110,7 @@ After Cline, OpenCode, or GitHub Copilot implements any feature or fix, they **m
 
 **If a concurrent refactor is detected,** halt autonomous deletions, inspect the newly modified live code, and reconcile the Git index rather than overwriting active work.
 
-**Always work on a feature branch, never on `main`.** Create the branch before making changes, and merge via PR.
+**Always work on a feature branch, never on `main`.** Create the branch from updated `main` before making changes, and merge via PR using Squash and merge. See **Git Workflow & History Hygiene** above.
 
 ## In-Flight Work (do not overlap)
 

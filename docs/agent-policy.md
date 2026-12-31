@@ -1,0 +1,90 @@
+# BahayCloud Agent Policy
+
+This document mirrors [`AGENTS.md`](../AGENTS.md), the canonical instruction file for autonomous agents working in this repository. Keep both in sync when the policy changes.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+
+## Multi-Agent Jurisdiction & Concurrency Policy
+
+To prevent code conflicts, duplicate file rewrites, and race conditions across autonomous tools (Cline, OpenCode, GitHub Copilot, and Junie CLI), all development must strictly adhere to the following domain boundaries and execution protocol.
+
+### Primary Jurisdictions
+
+| Agent | Primary Domain |
+|-------|---------------|
+| **1. Cline** | Backend/Infrastructure — Rootless Podman containers, MariaDB/SQLite databases, Tailscale networking, Caddy routing, workspace isolation, resource limits, deployment lifecycle, pre-flight gate, global Git/repo cleanup, core project configuration |
+| **2. OpenCode** | Frontend/UI — Admin dashboard UI, workspace cards, deployment status views, route management interfaces, React admin components, screen routing, state providers |
+| **3. GitHub Copilot** | Inline acceleration only — Real-time editor assistance, boilerplate code, method completions, docstrings |
+| **4. Junie CLI** | System Documentation — API references, architecture decision records, deployment guides, user guides, cross-reference documentation |
+
+
+### Universal File Access
+
+**All agents can touch all files if you directly task them.** However, if a task falls outside an agent's primary domain, the agent **must ask you to confirm** before proceeding. This applies to every agent — Cline, OpenCode, GitHub Copilot, and Junie CLI all have the ability to work on any file when you explicitly assign them the task, but they must seek your confirmation first when crossing out of their main domain.
+
+### Post-Task Graphify Update
+
+Once an agent is done with their task, they **must run `graphify update .`** to keep the knowledge graph current before considering the task complete.
+
+### Pre-Work Uncommitted Work Inspection
+
+Before starting any work, agents must check for uncommitted changes:
+
+1. **Run `git status`** and inspect any uncommitted files.
+2. **Identify whether each uncommitted file should be committed** — if the changes are complete and intentional, commit them; if they are incomplete or experimental, flag them for review.
+3. **Create a feature branch if needed** — if committing or starting new work, create a feature branch first. **Never edit `main` directly.**
+4. **Only then proceed** with the assigned task on the feature branch.
+
+### Documentation Handoff
+
+After Cline, OpenCode, or GitHub Copilot implements any feature or fix, they **must hand off to Junie CLI for system documentation**. Each handoff must include:
+- Summary of what was implemented
+- List of files modified
+- Related functional requirement (FR-XXX) or user story (US-X)
+- Any cross-domain changes made
+- Whether tests were added or updated
+
+
+### Execution Protocol for Concurrency
+
+**Never edit overlapping files concurrently.** If a file is currently modified or staged by one agent, other agents must leave it untouched. Only one agent may hold an edit to a given file at a time. Check `git status` (and `git branch --show-current`) before touching any file, then wait for the current holder to commit before starting.
+
+**Always run a pre-check (`git status`)** before initiating major file modifications or automated cleanup loops — this applies doubly when an agent is about to cross into another's primary domain or work outside their own domain.
+
+**Check first, then report back before proceeding.** Before starting any task, an agent must first investigate the current state (relevant files, existing git status, whether related work is already in progress or partially built elsewhere) and report findings back before making changes. This is a report-then-proceed step, not a silent green light. If the check surfaces something ambiguous (unclear ownership, conflicting in-progress work, a missing dependency), the agent should stop and flag it rather than guessing and continuing.
+
+**Cross-domain changes must be minimal and clearly reported.** When any agent works outside their primary domain, the change should be the smallest set of edits needed to complete the task, and must be explicitly called out in the agent's report rather than folded in silently — so cross-domain work is always visible and reviewable.
+
+**If a concurrent refactor is detected,** halt autonomous deletions, inspect the newly modified live code, and reconcile the Git index rather than overwriting active work.
+
+**Always work on a feature branch, never on `main`.** Create the branch before making changes, and merge via PR.
+
+## In-Flight Work (do not overlap)
+
+Work listed here is actively being edited by another agent. Do not touch the listed files until it is committed and pushed; check `git status` and `git branch --show-current` first, and confirm the working tree is clean for those paths before starting.
+
+None currently.
+
+## Pending Handoffs
+
+Read the relevant handoff fully before starting. Do not redo completed work or re-derive verified findings.
+
+None currently.
+
+### Documentation Handoff Queue
+
+Features or fixes awaiting documentation by Junie CLI. Junie CLI should check this list before starting documentation work.
+
+None currently.

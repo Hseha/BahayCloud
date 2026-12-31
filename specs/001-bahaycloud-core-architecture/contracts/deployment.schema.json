@@ -10,7 +10,10 @@
     "state": {
       "type": "string",
       "enum": ["queued", "preflight", "building", "provisioning", "active", "idle", "stopped", "failed", "cancelled"]
-    }
+    },
+    "lastAccessedAt": {"type": "string", "format": "date-time"},
+    "idleSince": {"type": ["string", "null"], "format": "date-time"},
+    "idleTimeoutSeconds": {"type": "integer", "minimum": 1, "default": 900}
   },
   "additionalProperties": false
 }

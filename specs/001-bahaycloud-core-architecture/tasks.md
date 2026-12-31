@@ -8,23 +8,23 @@
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Create logical BahayCloud component directories in deployment/, workspace/, database/, network/, telemetry/, administration/, contracts/, and tests/ from specs/001-bahaycloud-core-architecture/plan.md
-- [ ] T002 [P] Define implementation-neutral configuration schemas for host limits, workspace defaults, and feature paths in contracts/
-- [ ] T003 [P] Establish shared validation fixtures for 2-core/3.7 GB host assumptions and prohibited pre-flight patterns in tests/fixtures/
-- [ ] T004 [P] Add open contract validation tooling entry points for specs/001-bahaycloud-core-architecture/contracts/*.json in tests/contract/
+- [x] T001 Create logical BahayCloud component directories in deployment/, workspace/, database/, network/, telemetry/, administration/, contracts/, and tests/ from specs/001-bahaycloud-core-architecture/plan.md
+- [x] T002 [P] Define implementation-neutral configuration schemas for host limits, workspace defaults, and feature paths in contracts/
+- [x] T003 [P] Establish shared validation fixtures for 2-core/3.7 GB host assumptions and prohibited pre-flight patterns in tests/fixtures/
+- [x] T004 [P] Add open contract validation tooling entry points for specs/001-bahaycloud-core-architecture/contracts/*.json in tests/contract/
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
 **Purpose**: Core infrastructure that MUST be complete before any user story can be implemented.
 
-- [ ] T005 Implement shared state and identifier models for Tenant Workspace, Repository Submission, Deployment, Heavy Task, and Resource Limit in workspace/, deployment/, and database/
-- [ ] T006 [P] Implement deployment state transitions from specs/001-bahaycloud-core-architecture/data-model.md in deployment/
-- [ ] T007 [P] Implement workspace lifecycle states, including provisioning, active, idle, stopped, and restart in workspace/
-- [ ] T008 [P] Implement bounded operational logging and log rotation defaults of 10 MB per file and 2 retained files in telemetry/
-- [ ] T009 Implement resource limit validation for 768 MB RAM, 0.5 CPU cores, 150 PIDs, 10 MB x 2 logs, and 20 GB storage in workspace/
-- [ ] T010 [P] Implement storage usage measurement and immutable 20 GB quota snapshots in workspace/
-- [ ] T011 [P] Add privacy-safe API response filtering that permits only operational telemetry fields in telemetry/
-- [ ] T012 [P] Implement shared redaction utility that removes secret values and marks findings as redacted in deployment/
+- [x] T005 Implement shared state and identifier models for Tenant Workspace, Repository Submission, Deployment, Heavy Task, and Resource Limit in workspace/, deployment/, and database/
+- [x] T006 [P] Implement deployment state transitions from specs/001-bahaycloud-core-architecture/data-model.md in deployment/
+- [x] T007 [P] Implement workspace lifecycle states, including provisioning, active, idle, stopped, and restart in workspace/
+- [x] T008 [P] Implement bounded operational logging and log rotation defaults of 10 MB per file and 2 retained files in telemetry/
+- [x] T009 Implement resource limit validation for 768 MB RAM, 0.5 CPU cores, 150 PIDs, 10 MB x 2 logs, and 20 GB storage in workspace/
+- [x] T010 [P] Implement storage usage measurement and immutable 20 GB quota snapshots in workspace/
+- [x] T011 [P] Add privacy-safe API response filtering that permits only operational telemetry fields in telemetry/
+- [x] T012 [P] Implement shared redaction utility that removes secret values and marks findings as redacted in deployment/
 
 **Checkpoint**: Foundation ready; user story implementation can begin.
 
@@ -36,17 +36,17 @@
 
 ### Tests for User Story 1
 
-- [ ] T013 [P] [US1] Add contract tests for specs/001-bahaycloud-core-architecture/contracts/preflight-result.schema.json in tests/contract/test_preflight_contract.*
-- [ ] T014 [P] [US1] Add integration tests for all prohibited patterns and pass-before-build behavior in tests/integration/test_preflight_gate.*
+- [x] T013 [P] [US1] Add contract tests for specs/001-bahaycloud-core-architecture/contracts/preflight-result.schema.json in tests/contract/test_preflight_contract.*
+- [x] T014 [P] [US1] Add integration tests for all prohibited patterns and pass-before-build behavior in tests/integration/test_preflight_gate.*
 
 ### Implementation for User Story 1
 
-- [ ] T015 [P] [US1] Implement tracked-file source discovery that excludes standard third-party dependency directories and documentation-only references in deployment/
-- [ ] T016 [US1] Implement host-port, localhost binding, tracked .env, hardcoded credential, and absolute-path detectors in deployment/
-- [ ] T017 [US1] Implement privileged configuration, host-volume, host-network, and unsafe-system-execution detectors in deployment/
-- [ ] T018 [US1] Implement Pre-flight Finding output with category, tracked path, redacted indicator, and remediation in deployment/
-- [ ] T019 [US1] Gate repository build and workspace provisioning until pre-flight outcome is passed in deployment/
-- [ ] T020 [US1] Persist immutable pre-flight audit outcomes and expose redacted rejection cards in administration/
+- [x] T015 [P] [US1] Implement tracked-file source discovery that excludes standard third-party dependency directories and documentation-only references in deployment/
+- [x] T016 [US1] Implement host-port, localhost binding, tracked .env, hardcoded credential, and absolute-path detectors in deployment/
+- [x] T017 [US1] Implement privileged configuration, host-volume, host-network, and unsafe-system-execution detectors in deployment/
+- [x] T018 [US1] Implement Pre-flight Finding output with category, tracked path, redacted indicator, and remediation in deployment/
+- [x] T019 [US1] Gate repository build and workspace provisioning until pre-flight outcome is passed in deployment/
+- [x] T020 [US1] Persist immutable pre-flight audit outcomes and expose redacted rejection cards in administration/
 
 **Checkpoint**: User Story 1 is independently testable and blocks unsafe repositories before any build or provisioning.
 
@@ -168,7 +168,7 @@
 - [ ] T073 Implement rootless MariaDB container provisioning on the dedicated `bahay-db` network with one database and one user per workspace, grants restricted to the owning database, no published host port, and MariaDB tuning (FR-040, FR-053)
 - [ ] T074 Implement runtime hardening: non-root containers, read-only root filesystem, dropped capabilities, seccomp defaults, egress policy, and rate limits in workspace/ (FR-041)
 - [ ] T075 Implement deployment rollback, redeploy, failed-provisioning cleanup, and health/readiness gating in deployment/ (FR-042)
-- [ ] T076 Implement idle-stop and wake-on-request behavior that preserves data in workspace/ (FR-032, FR-042)
+- [ ] T076 Implement idle-stop and wake-on-request behavior that preserves data in workspace/ (FR-032, FR-042; see FR-063/FR-064 auto-sleep tasks T101–T106)
 - [ ] T077 Implement durable SQLite queue state, crash recovery, task timeouts, cancellation propagation, idempotency, and bounded retries in deployment/ (FR-043)
 - [ ] T078 Implement telemetry units, sampling, retention, and live/stale/unavailable states in telemetry/ (FR-044)
 - [ ] T079 Implement nightly database dumps and workspace snapshots with restic/borg and a documented restore drill in workspace/ (FR-045)
@@ -199,6 +199,17 @@
 - [ ] T099 Add validation tests for GitHub flow, portal security, FileBrowser isolation, MariaDB isolation, host readiness, quota, and two-project cap in tests/ (FR-048, FR-062)
 - [ ] T100 Run the updated quickstart validation on `nyx@100.84.115.25` and record results (FR-048)
 
+## Phase 11: Workspace Runtime & Auto-Sleep Lifecycle (post-MVP)
+
+**Purpose**: Implement automatic scale-to-zero idling and wake-on-request for inactive student deployments on the 2-CPU / ~3.7 GB host (FR-063, FR-064, SC-023). This phase follows the T001–T020 pre-flight MVP slice; the MVP keeps only the Phase 2 Deployment model and `active <-> idle` state-machine support.
+
+- [ ] T101 Implement the idle-timeout monitor in workspace/ using Caddy visitor request timestamps (`last_accessed_at`), excluding internal health probes and control-plane checks, with a configurable idle window defaulting to 900 seconds (15 minutes); transition `active -> idle`, record `idle_since`, stop the container via rootless Podman while preserving workspace storage, routes, metadata, and MariaDB data (FR-063)
+- [ ] T102 Implement the wake-on-request handler in workspace/ and network/: atomic `idle -> active` claim from the Caddy wake hook, concurrent wake deduplication, health/readiness gating, and re-application of resource limits and isolation (FR-064)
+- [ ] T103 Implement the 5-second startup threshold response in administration/ and network/: return HTTP 503 with `Retry-After` and an auto-refreshing "Waking up workspace..." status page when wake startup exceeds 5 seconds (FR-064)
+- [ ] T104 Integrate Caddy routing with last-access tracking, wake interception, and platform health-probe/control-plane request exclusion in network/ (FR-063, FR-064)
+- [ ] T105 Implement wake capacity admission and failure handling in workspace/: verify aggregate RAM/CPU capacity before starting, return a retryable busy/waking response when unavailable, clean up failed startup, and audit the outcome (FR-038, FR-063, FR-064)
+- [ ] T106 Add integration tests for idle-timeout RAM/CPU release, default and overridden idle windows, data and MariaDB preservation across sleep/wake, concurrent wake deduplication, the 503 waking status page, health-probe exclusion from idle counting, and capacity refusal in tests/ (SC-023, FR-063, FR-064)
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -209,6 +220,7 @@
 - Phase 8 depends on all selected user stories completing.
 - Phase 9 depends on Phase 2 and the selected user stories; host readiness task T061 can start immediately.
 - Phase 10 depends on Phase 9 and implements the approved demo topology and host-readiness decisions.
+- Phase 11 auto-sleep tasks T101–T106 follow the T001–T020 pre-flight MVP and depend on Phase 2 lifecycle/state models and the US2 workspace runtime; they must not add Podman start/stop runtime logic to the T001–T020 MVP slice.
 
 ### User Story Dependencies
 

@@ -118,6 +118,11 @@ A signed-in student connects GitHub through the hosted portal, selects a reposit
 - A repository is too large or exceeds clone-depth and file-count bounds.
 - A project cannot run under a path prefix and must fall back to the dedicated `8443` root route.
 - A mobile artifact fails checksum, MIME/size, malware, or signing validation.
+- A visitor request arrives concurrently while an active workspace is entering the idle transition.
+- Multiple concurrent visitor requests arrive for an idle deployment and trigger duplicate wake attempts.
+- An idle deployment receives a visitor request while aggregate host capacity is insufficient to start it.
+- A waking container fails health/readiness or exceeds the 5-second startup threshold before becoming active.
+- Platform health probes and control-plane checks arrive while a deployment has no visitor traffic.
 
 ## Requirements *(mandatory)*
 
@@ -154,7 +159,7 @@ A signed-in student connects GitHub through the hosted portal, selects a reposit
 - **FR-029**: The platform MUST generate unique database credentials for each persistent workspace deployment.
 - **FR-030**: The platform MUST automatically inject database connection and runtime variables into the application runtime, including standardized names such as `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and `PORT`, without requiring a manual configuration file in the repository.
 - **FR-031**: Generated database credentials MUST remain outside repository source and administrator-facing telemetry and status views.
-- **FR-032**: When a workspace is inactive, the platform SHOULD release or idle runtime memory and processes while preserving workspace data and allowing the workspace to restart when requested.
+- **FR-032**: When a workspace is inactive, the platform MUST release or idle runtime memory and processes while preserving workspace data and allowing the workspace to restart as defined by FR-063 and FR-064.
 
 ### Architecture Clarifications (2026-12-03)
 
@@ -190,6 +195,8 @@ These requirements close gaps between the original behavioral specification and 
 - **FR-060**: The platform MUST enforce a two-active-project demo cap and MUST refuse a third project before provisioning.
 - **FR-061**: The platform MUST validate mobile artifacts by size, MIME type, checksum, malware scan or documented manual approval, and signature; accepted artifacts MUST be served as attachments.
 - **FR-062**: The platform MUST cap the journal at 200 MB, sample telemetry at 15 seconds or slower, serialize builds at 768 MB and 1 CPU for at most 30 minutes, and enable PHP OPcache plus Laravel production caches.
+- **FR-063**: An `active` deployment whose route receives zero visitor inbound HTTP requests through Caddy for a configurable idle window (default 15 minutes) MUST automatically transition to `idle`, stopping its container via rootless Podman while preserving persistent workspace storage, route and deployment metadata, and MariaDB data. Internal platform health probes and control-plane checks MUST NOT count as visitor requests. This requirement operationalizes FR-032 for automatic sleep.
+- **FR-064**: When a visitor request arrives for an `idle` deployment, the control plane and Caddy MUST wake it by transitioning `idle` to `active` and starting the container, MUST deduplicate concurrent wake attempts, and MUST serve the request after health and readiness succeed. If startup exceeds a 5-second threshold, the platform MUST return HTTP `503` with a `Retry-After` header and an auto-refreshing "Waking up workspace..." status page. Wake MUST re-apply configured resource limits and isolation and MUST verify aggregate host capacity before starting. This requirement operationalizes FR-032 for on-demand restart.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -238,6 +245,7 @@ These requirements close gaps between the original behavioral specification and 
 - **SC-020**: 100% of attempts to reach MariaDB from the host public interface or another tenant's database are denied.
 - **SC-021**: 100% of portal responses include the required security headers and session cookies include the required flags.
 - **SC-022**: The host readiness audit passes every P0 check before the demo, including rootless Podman, lingering, quotas, firewall, Caddy, restic, updated packages, and journal limits.
+- **SC-023**: In validation testing, idle containers release their RAM and CPU allocation within the configured idle timeout and wake cleanly on the next visitor request with application and database data preserved; platform health probes and control-plane checks do not prevent a deployment from becoming idle.
 
 ## Assumptions
 
@@ -249,7 +257,7 @@ These requirements close gaps between the original behavioral specification and 
 - RA 10173 privacy isolation is enforced at the platform, API, and administrative interface layers: administrators cannot view tenant database records, application secrets, or generated credentials through the platform. Physical and root OS access on the self-hosted server is governed separately by host operational controls and is outside the platform authorization boundary.
 - A repository may use any language or runtime if it conforms to the behavioral deployment, environment, and security contracts.
 - Pre-flight inspection covers tracked application source and deployment/configuration artifacts relevant to the prohibited patterns, while excluding standard third-party dependency directories and documentation-only references where applicable.
-- Inactive workspaces are eligible for idle or stopped runtime state to preserve low-spec host memory; storage and recovery state remain governed by the workspace's 20 GB ceiling and tenant permissions.
+- Inactive workspaces are eligible for idle or stopped runtime state to preserve low-spec host memory; storage and recovery state remain governed by the workspace's 20 GB ceiling and tenant permissions. `idle` denotes an automatically slept deployment that wakes on inbound visitor request per FR-063 and FR-064; `stopped` denotes an explicitly or administratively stopped deployment that requires an explicit start request.
 - The demo uses a GitHub App with access to the classmate and omnivote repositories and a scheduled omnivote cutover window.
 - The public portal is reachable through Tailscale Funnel, while administration and FileBrowser remain on the tailnet.
 - The classmate stack is not yet known; Dockerfile-first with buildpack fallback and the `8443` root fallback cover its base-path and runtime uncertainty.

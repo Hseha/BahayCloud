@@ -67,6 +67,8 @@ Increase test workspace storage to 20 GB, then attempt a deployment.
 - Mock GCash/Maya choices are displayed.
 - No real payment information or transaction occurs.
 - Inactive runtime memory/processes may be released while persistent data remains recoverable.
+- With zero visitor requests for the configurable idle window (default 15 minutes), the deployment transitions to `idle` and releases its RAM/CPU allocation; internal health probes and control-plane checks do not reset the idle timer.
+- A new visitor request wakes the deployment (`idle -> active`), preserves application and MariaDB data, and either serves the response or returns HTTP 503 with `Retry-After` and an auto-refreshing "Waking up workspace..." page if startup exceeds 5 seconds.
 
 ## 7. Validate the dashboard and privacy-safe UI
 

@@ -4,7 +4,7 @@ A self-hosted, multi-tenant student Platform-as-a-Service (PaaS) engine built fo
 
 BahayCloud gives students a Git-to-live-URL deployment flow on their own hardware, while protecting the host and every tenant through pre-flight safety checks, isolated workspaces, serialized heavy-task execution, privacy-separated administration, and storage governance.
 
-> **Status:** Architecture and specification phase. The behavioral contracts, reference plan, data model, quickstart, and JSON schemas are complete for feature `001-bahaycloud-core-architecture`. No application source code has been implemented in this repository yet.
+> **Status:** Architecture and specification are complete, and the implementation is underway. The pre-flight MVP and workspace-foundation slice are implemented and tested (Fastify control-plane API, React console, SQLite WAL persistence, local account/session authentication with `student`/`admin` roles and tenant ownership enforcement, workspace limit validation/enforcement plans, storage-quota deployment gating, and the private-network boundary model). Container/cgroup runtime enforcement, real Podman network isolation, host provisioning, and remaining portal/queue features are not yet applied or verified on the target host. See [Workspace Foundation](docs/architecture/workspace-foundation.md) for scope and explicit limitations.
 
 ## Overview
 
@@ -37,8 +37,8 @@ Findings identify the prohibited pattern category, location, and remediation gui
 
 ### Isolated tenant workspaces
 
-- Each workspace is a separately governed environment with its own network namespace and resource limits.
-- Direct cross-tenant network visibility and reachability are denied.
+- Each workspace is a separately governed environment with its own private-network and resource-limit plans.
+- Direct cross-tenant network visibility and reachability are denied by the defined boundary model; actual Podman network-namespace and cgroup enforcement remain pending target-host provisioning.
 - Applications are routed dynamically without direct host-port binding.
 - Inactive workspaces may release runtime memory and processes while preserving data and allowing restart.
 
@@ -72,8 +72,8 @@ The administrator interface exposes only operational telemetry (host and workspa
 
 ### Security and privacy
 
-- Roles: `student` and `admin`; Argon2 password hashing; server-side sessions; invite-only accounts.
-- Authorization enforced at the API layer.
+- Roles: `student` and `admin`; invite-only local accounts; server-side sessions; API-layer authorization and tenant-ownership checks. The current slice uses scrypt password hashing; Argon2 remains the target for the full identity milestone.
+- Administrator-only actions cover account creation and workspace limit configuration.
 - Portal responses include HSTS, nonce/hash-based CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, `frame-ancestors 'none'`, and `X-XSS-Protection: 0`.
 - Session cookies are `Secure`, `HttpOnly`, `SameSite=Lax`, and uniquely named.
 - Secrets are stored with `0600` permissions and included only in encrypted backups.

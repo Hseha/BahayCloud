@@ -155,7 +155,7 @@
 
 - [ ] T061 Install `podman uidmap fuse-overlayfs slirp4netns passt netavark aardvark-dns` on the target host, enable user lingering, and verify rootless cgroup limits and per-network isolation with a smoke test (FR-027, FR-038)
 - [ ] T062 Implement local accounts, Argon2 password hashing, server-side sessions, and `student`/`admin` roles in administration/ (FR-033)
-- [ ] T063 Enforce tenant ownership and API-layer authorization for every workspace and administrative action in administration/ (FR-033)
+- [x] T063 Enforce tenant ownership and API-layer authorization for every workspace and administrative action in administration/ (FR-033)
 - [ ] T064 Implement an append-only administrator and security audit log with redacted context in telemetry/ (FR-044)
 - [ ] T065 Implement repository ingestion by URL or upload with branch/commit pinning, tracked-file enumeration, and size/archive limits in deployment/ (FR-034)
 - [ ] T066 Implement Dockerfile-first builds with buildpack fallback, memory/CPU caps, and timeouts in deployment/ (FR-035)

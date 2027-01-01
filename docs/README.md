@@ -6,7 +6,7 @@ Documentation for BahayCloud, a self-hosted, multi-tenant student PaaS engine. S
 
 | Path | Purpose |
 |------|---------|
-| `architecture/` | System design and architecture docs |
+| `architecture/` | System design and architecture docs (including [workspace foundation](architecture/workspace-foundation.md)) |
 | `api/` | API reference documentation |
 | `deployment/` | Deployment and operations guides |
 | `user-guide/` | End-user documentation |

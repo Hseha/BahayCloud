@@ -8,7 +8,8 @@ import {
   defaultLimits,
   validateResourceLimits,
 } from '../../workspace/limits.js';
-import { REFERENCE_HOST_CAPACITY } from '../../workspace/models.js';
+import { REFERENCE_HOST_CAPACITY, type TenantWorkspace } from '../../workspace/models.js';
+import { buildWorkspaceEnforcementSpec, checkStorageQuota } from '../../workspace/enforcement.js';
 import {
   createQuotaSnapshot,
   isQuotaExceeded,
@@ -60,6 +61,61 @@ describe('workspace resource limits', () => {
     });
     expect(result.valid).toBe(false);
     expect(result.errors.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('workspace enforcement', () => {
+  function workspaceWith(overrides: Partial<TenantWorkspace> = {}): TenantWorkspace {
+    const now = new Date().toISOString();
+    return {
+      workspaceId: 'ws_enforcement',
+      tenantId: 'tenant_demo',
+      ownerId: 'student_demo',
+      state: 'active',
+      limits: defaultLimits(),
+      privateNetworkId: 'net_enforcement',
+      storageUsedBytes: 0,
+      databaseId: null,
+      activeDeploymentIds: [],
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    };
+  }
+
+  it('builds podman enforcement args from configured limits', () => {
+    const spec = buildWorkspaceEnforcementSpec(workspaceWith());
+    expect(spec.memoryMb).toBe(768);
+    expect(spec.cpuCores).toBe(0.5);
+    expect(spec.maxPids).toBe(150);
+    expect(spec.logRetainedFiles).toBe(2);
+    expect(spec.storageLimitBytes).toBe(QUOTA_LIMIT_BYTES);
+    expect(spec.podmanArgs).toEqual([
+      '--memory=768m',
+      '--cpus=0.5',
+      '--pids-limit=150',
+      '--log-opt=max-size=10m',
+      '--log-opt=max-file=2',
+    ]);
+    expect(spec.runtimeApplication).toBe('pending-host-runtime');
+  });
+
+  it('blocks deployment at or above storage quota and allows below it', () => {
+    const below = checkStorageQuota(workspaceWith({ storageUsedBytes: QUOTA_LIMIT_BYTES - 1 }));
+    expect(below.allowed).toBe(true);
+    const atLimit = checkStorageQuota(workspaceWith({ storageUsedBytes: QUOTA_LIMIT_BYTES }));
+    expect(atLimit.allowed).toBe(false);
+    expect(atLimit.reason).toMatch(/ceiling/);
+    const above = checkStorageQuota(workspaceWith({ storageUsedBytes: QUOTA_LIMIT_BYTES + 1 }));
+    expect(above.allowed).toBe(false);
+  });
+
+  it('rejects invalid limits when generating an enforcement spec', () => {
+    expect(() =>
+      buildWorkspaceEnforcementSpec(
+        workspaceWith({ limits: { ...defaultLimits(), memoryMb: 4096 } }),
+      ),
+    ).toThrow(/Invalid resource limits/);
   });
 });
 

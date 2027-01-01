@@ -1,5 +1,62 @@
 import { describe, expect, it } from 'vitest';
 import { RouteRegistry } from '../../network/routes.js';
+import {
+  buildWorkspaceNetworkPlan,
+  canReachWorkspace,
+  DATABASE_NETWORK_ID,
+} from '../../network/workspace-network.js';
+import { defaultLimits } from '../../workspace/limits.js';
+import type { TenantWorkspace } from '../../workspace/models.js';
+
+function createWorkspace(workspaceId: string, privateNetworkId: string): TenantWorkspace {
+  const now = new Date().toISOString();
+  return {
+    workspaceId,
+    tenantId: `tenant_${workspaceId}`,
+    ownerId: `owner_${workspaceId}`,
+    state: 'active',
+    limits: defaultLimits(),
+    privateNetworkId,
+    storageUsedBytes: 0,
+    databaseId: null,
+    activeDeploymentIds: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+describe('workspace network boundary model', () => {
+  it('defines a distinct internal network plan with no published host ports', () => {
+    const workspace = createWorkspace('ws_a', 'net_a');
+    const plan = buildWorkspaceNetworkPlan(workspace);
+    expect(plan.internal).toBe(true);
+    expect(plan.driver).toBe('bridge');
+    expect(plan.networkName).toBe('bahay-ws-net_a');
+    expect(plan.networkCreateArgs).toEqual([
+      'network',
+      'create',
+      '--internal',
+      '--driver',
+      'bridge',
+      'bahay-ws-net_a',
+    ]);
+    expect(plan.containerNetworkArgs).toEqual(['--network=bahay-ws-net_a']);
+    expect(plan.attachNetworks).toEqual(['bahay-ws-net_a', DATABASE_NETWORK_ID]);
+    expect(plan.publishedHostPorts).toEqual([]);
+    expect(plan.runtimeEnforcement).toBe('pending-host-runtime');
+  });
+
+  it('denies direct reachability between different workspaces', () => {
+    const a = createWorkspace('ws_a', 'net_a');
+    const b = createWorkspace('ws_b', 'net_b');
+    expect(canReachWorkspace(a, a)).toBe(true);
+    expect(canReachWorkspace(a, b)).toBe(false);
+    expect(canReachWorkspace(b, a)).toBe(false);
+    expect(buildWorkspaceNetworkPlan(a).networkName).not.toBe(
+      buildWorkspaceNetworkPlan(b).networkName,
+    );
+  });
+});
 
 describe('route registry', () => {
   it('registers routes and detects conflicts deterministically', () => {

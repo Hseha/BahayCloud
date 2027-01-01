@@ -59,13 +59,16 @@
 ### Tests for User Story 2
 
 - [ ] T021 [P] [US2] Add contract tests for specs/001-bahaycloud-core-architecture/contracts/deployment.schema.json in tests/contract/test_deployment_contract.*
-- [ ] T022 [P] [US2] Add integration tests for workspace resource limits and denied cross-tenant network access in tests/integration/test_workspace_isolation.*
+- [x] T022 [P] [US2] Add integration tests for workspace resource limits and denied cross-tenant network access in tests/integration/test_workspace_isolation.*
+  - **Status**: implemented and passing at the application/runtime-configuration boundary. Host-level packet isolation (cgroup limits, network-namespace denial) remains unverified pending rootless Podman provisioning on `nyx@100.84.115.25` (T061/T086).
 - [ ] T023 [P] [US2] Add integration tests for dynamic route availability and database runtime variable injection in tests/integration/test_database_routing.*
 
 ### Implementation for User Story 2
 
-- [ ] T024 [P] [US2] Implement private workspace runtime boundaries and default 768 MB RAM, 0.5 CPU, 150 PIDs limits in workspace/
-- [ ] T025 [P] [US2] Implement private tenant network boundaries that deny direct cross-workspace visibility in network/
+- [x] T024 [P] [US2] Implement private workspace runtime boundaries and default 768 MB RAM, 0.5 CPU, 150 PIDs limits in workspace/
+  - **Status**: implemented via `workspace/runtime.ts`, `workspace/podman-runtime.ts`, `workspace/provisioner.ts`; limits passed to rootless Podman at container creation. Real cgroup enforcement unverified on target host (T061).
+- [x] T025 [P] [US2] Implement private tenant network boundaries that deny direct cross-workspace visibility in network/
+  - **Status**: implemented via `workspace/podman-runtime.ts` (`--internal` bridge network per workspace, no `--publish`) and `workspace/provisioner.ts`; separate network per workspace. Real network-namespace packet denial unverified on target host (T061/T086).
 - [ ] T026 [US2] Implement dynamic route registration and lookup without direct host-port binding in network/
 - [ ] T027 [P] [US2] Implement isolated database or namespace provisioning for persistence-requiring deployments in database/
 - [ ] T028 [US2] Implement unique credential generation and secure credential secret storage in database/

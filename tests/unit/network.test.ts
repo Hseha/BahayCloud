@@ -41,9 +41,19 @@ describe('workspace network boundary model', () => {
       'bahay-ws-net_a',
     ]);
     expect(plan.containerNetworkArgs).toEqual(['--network=bahay-ws-net_a']);
-    expect(plan.attachNetworks).toEqual(['bahay-ws-net_a', DATABASE_NETWORK_ID]);
+    expect(plan.attachNetworks).toEqual(['bahay-ws-net_a']);
     expect(plan.publishedHostPorts).toEqual([]);
-    expect(plan.runtimeEnforcement).toBe('pending-host-runtime');
+    expect(plan.runtimeEnforcement).toBe('rootless-podman');
+  });
+
+  it('attaches the database network only after a workspace database is provisioned', () => {
+    const workspace = createWorkspace('ws_db', 'net_db');
+    const plan = buildWorkspaceNetworkPlan({ ...workspace, databaseId: 'db_ws_db' });
+    expect(plan.attachNetworks).toEqual(['bahay-ws-net_db', DATABASE_NETWORK_ID]);
+    expect(plan.containerNetworkArgs).toEqual([
+      '--network=bahay-ws-net_db',
+      `--network=${DATABASE_NETWORK_ID}`,
+    ]);
   });
 
   it('denies direct reachability between different workspaces', () => {

@@ -13,7 +13,7 @@ export interface WorkspaceEnforcementSpec {
   readonly storageLimitBytes: number;
   readonly podmanArgs: readonly string[];
   readonly storageMode: 'ext4-project-quota';
-  readonly runtimeApplication: 'pending-host-runtime';
+  readonly runtimeApplication: 'rootless-podman';
 }
 
 export interface StorageQuotaDecision {
@@ -56,7 +56,7 @@ export function buildWorkspaceEnforcementSpec(
       `--log-opt=max-file=${logRetainedFiles}`,
     ]),
     storageMode: 'ext4-project-quota',
-    runtimeApplication: 'pending-host-runtime',
+    runtimeApplication: 'rootless-podman',
   });
 }
 

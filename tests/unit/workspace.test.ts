@@ -97,7 +97,7 @@ describe('workspace enforcement', () => {
       '--log-opt=max-size=10m',
       '--log-opt=max-file=2',
     ]);
-    expect(spec.runtimeApplication).toBe('pending-host-runtime');
+    expect(spec.runtimeApplication).toBe('rootless-podman');
   });
 
   it('blocks deployment at or above storage quota and allows below it', () => {

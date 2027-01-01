@@ -9,12 +9,14 @@ Documentation for BahayCloud, a self-hosted, multi-tenant student PaaS engine. S
 | `architecture/` | System design and architecture docs |
 | `api/` | API reference documentation |
 | `deployment/` | Deployment and operations guides |
+| `milestones/` | Milestone summaries and delivery records |
 | `user-guide/` | End-user documentation |
 | [`agent-policy.md`](agent-policy.md) | Mirror of the repository's agent policy (`AGENTS.md`) |
 
 ## Related Documents
 
 - [Main README](../README.md)
+- [Milestone 01: Pre-Flight MVP](milestones/milestone-01-preflight-mvp.md)
 - [Feature specification](../specs/001-bahaycloud-core-architecture/spec.md)
 - [Implementation plan](../specs/001-bahaycloud-core-architecture/plan.md)
 - [Core design](../specs/001-bahaycloud-core-architecture/design.md)

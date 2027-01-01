@@ -12,8 +12,46 @@ import {
 } from '../deployment/models.js';
 import { assertDeploymentTransition } from '../deployment/state.js';
 import type { QuotaSnapshot } from '../workspace/quota.js';
-import type { TenantWorkspace, WorkspaceLifecycleState } from '../workspace/models.js';
+import { assertValidResourceLimits } from '../workspace/limits.js';
+import type {
+  ResourceLimits,
+  TenantWorkspace,
+  WorkspaceLifecycleState,
+} from '../workspace/models.js';
+import type {
+  AccountState,
+  AuthRole,
+  AuthSession,
+  AuthUser,
+  Tenant,
+  TenantState,
+} from './models.js';
 import { SCHEMA_SQL } from './schema.js';
+
+interface TenantRow {
+  tenant_id: string;
+  display_name: string;
+  state: TenantState;
+  created_at: string;
+}
+
+interface UserRow {
+  user_id: string;
+  tenant_id: string;
+  email: string;
+  password_hash: string;
+  role: AuthRole;
+  state: AccountState;
+  created_at: string;
+}
+
+interface SessionRow {
+  session_id: string;
+  user_id: string;
+  token_hash: string;
+  created_at: string;
+  expires_at: string;
+}
 
 interface WorkspaceRow {
   workspace_id: string;
@@ -101,7 +139,96 @@ export class PlatformStore {
     this.db.close();
   }
 
+  createTenant(tenant: Tenant): Tenant {
+    this.db
+      .prepare(
+        `INSERT INTO tenants (tenant_id, display_name, state, created_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(tenant.tenantId, tenant.displayName, tenant.state, tenant.createdAt);
+    return tenant;
+  }
+
+  getTenant(tenantId: string): Tenant | null {
+    const row = this.db.prepare('SELECT * FROM tenants WHERE tenant_id = ?').get(tenantId) as
+      TenantRow | undefined;
+    if (!row) return null;
+    return {
+      tenantId: row.tenant_id,
+      displayName: row.display_name,
+      state: row.state,
+      createdAt: row.created_at,
+    };
+  }
+
+  createUser(user: AuthUser): AuthUser {
+    this.db
+      .prepare(
+        `INSERT INTO users (user_id, tenant_id, email, password_hash, role, state, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        user.userId,
+        user.tenantId,
+        user.email,
+        user.passwordHash,
+        user.role,
+        user.state,
+        user.createdAt,
+      );
+    return user;
+  }
+
+  getUserByEmail(email: string): AuthUser | null {
+    const row = this.db.prepare('SELECT * FROM users WHERE email = ?').get(email) as
+      UserRow | undefined;
+    return row ? this.toUser(row) : null;
+  }
+
+  getUserById(userId: string): AuthUser | null {
+    const row = this.db.prepare('SELECT * FROM users WHERE user_id = ?').get(userId) as
+      UserRow | undefined;
+    return row ? this.toUser(row) : null;
+  }
+
+  createSession(session: AuthSession): AuthSession {
+    this.db
+      .prepare(
+        `INSERT INTO sessions (session_id, user_id, token_hash, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        session.sessionId,
+        session.userId,
+        session.tokenHash,
+        session.createdAt,
+        session.expiresAt,
+      );
+    return session;
+  }
+
+  getSessionByTokenHash(tokenHash: string): AuthSession | null {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash) as
+      SessionRow | undefined;
+    if (!row) return null;
+    return {
+      sessionId: row.session_id,
+      userId: row.user_id,
+      tokenHash: row.token_hash,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    };
+  }
+
+  deleteSession(sessionId: string): void {
+    this.db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId);
+  }
+
   createWorkspace(workspace: TenantWorkspace): void {
+    assertValidResourceLimits(workspace.limits);
+    if (!workspace.privateNetworkId.trim()) {
+      throw new Error('Workspace privateNetworkId is required');
+    }
     this.db
       .prepare(
         `INSERT INTO workspaces (
@@ -128,20 +255,14 @@ export class PlatformStore {
     const row = this.db
       .prepare('SELECT * FROM workspaces WHERE workspace_id = ?')
       .get(workspaceId) as WorkspaceRow | undefined;
-    if (!row) return null;
-    return {
-      workspaceId: row.workspace_id,
-      tenantId: row.tenant_id,
-      ownerId: row.owner_id,
-      state: row.state,
-      limits: JSON.parse(row.limits_json) as TenantWorkspace['limits'],
-      privateNetworkId: row.private_network_id,
-      storageUsedBytes: row.storage_used_bytes,
-      databaseId: row.database_id,
-      activeDeploymentIds: JSON.parse(row.active_deployment_ids_json) as string[],
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
+    return row ? this.toWorkspace(row) : null;
+  }
+
+  listWorkspacesByTenant(tenantId: string): TenantWorkspace[] {
+    const rows = this.db
+      .prepare('SELECT * FROM workspaces WHERE tenant_id = ? ORDER BY created_at ASC')
+      .all(tenantId) as WorkspaceRow[];
+    return rows.map((row) => this.toWorkspace(row));
   }
 
   updateWorkspaceState(workspaceId: string, state: WorkspaceLifecycleState): void {
@@ -151,6 +272,36 @@ export class PlatformStore {
     if (result.changes === 0) {
       throw new Error(`Workspace not found: ${workspaceId}`);
     }
+  }
+
+  updateWorkspaceLimits(workspaceId: string, limits: ResourceLimits): TenantWorkspace {
+    assertValidResourceLimits(limits);
+    const result = this.db
+      .prepare('UPDATE workspaces SET limits_json = ?, updated_at = ? WHERE workspace_id = ?')
+      .run(JSON.stringify(limits), new Date().toISOString(), workspaceId);
+    if (result.changes === 0) {
+      throw new Error(`Workspace not found: ${workspaceId}`);
+    }
+    const workspace = this.getWorkspace(workspaceId);
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`);
+    return workspace;
+  }
+
+  updateWorkspaceStorageUsage(workspaceId: string, storageUsedBytes: number): TenantWorkspace {
+    if (!Number.isInteger(storageUsedBytes) || storageUsedBytes < 0) {
+      throw new Error('storageUsedBytes must be a non-negative integer');
+    }
+    const result = this.db
+      .prepare(
+        'UPDATE workspaces SET storage_used_bytes = ?, updated_at = ? WHERE workspace_id = ?',
+      )
+      .run(storageUsedBytes, new Date().toISOString(), workspaceId);
+    if (result.changes === 0) {
+      throw new Error(`Workspace not found: ${workspaceId}`);
+    }
+    const workspace = this.getWorkspace(workspaceId);
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`);
+    return workspace;
   }
 
   recordPreflightAudit(input: {
@@ -371,6 +522,34 @@ export class PlatformStore {
       limitBytes: row.limit_bytes,
       createdAt: row.created_at,
     }));
+  }
+
+  private toUser(row: UserRow): AuthUser {
+    return {
+      userId: row.user_id,
+      tenantId: row.tenant_id,
+      email: row.email,
+      passwordHash: row.password_hash,
+      role: row.role,
+      state: row.state,
+      createdAt: row.created_at,
+    };
+  }
+
+  private toWorkspace(row: WorkspaceRow): TenantWorkspace {
+    return {
+      workspaceId: row.workspace_id,
+      tenantId: row.tenant_id,
+      ownerId: row.owner_id,
+      state: row.state,
+      limits: JSON.parse(row.limits_json) as TenantWorkspace['limits'],
+      privateNetworkId: row.private_network_id,
+      storageUsedBytes: row.storage_used_bytes,
+      databaseId: row.database_id,
+      activeDeploymentIds: JSON.parse(row.active_deployment_ids_json) as string[],
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
   }
 
   private toDeployment(row: DeploymentRow): Deployment {

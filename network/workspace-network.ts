@@ -13,7 +13,7 @@ export interface WorkspaceNetworkPlan {
   readonly attachNetworks: readonly string[];
   readonly networkCreateArgs: readonly string[];
   readonly containerNetworkArgs: readonly string[];
-  readonly runtimeEnforcement: 'pending-host-runtime';
+  readonly runtimeEnforcement: 'rootless-podman';
 }
 
 function networkNameFor(networkId: string): string {
@@ -30,6 +30,9 @@ export function buildWorkspaceNetworkPlan(workspace: TenantWorkspace): Workspace
     'bridge',
     networkName,
   ]);
+  const attachNetworks = workspace.databaseId
+    ? Object.freeze([networkName, DATABASE_NETWORK_ID])
+    : Object.freeze([networkName]);
   return Object.freeze({
     networkId: workspace.privateNetworkId,
     networkName,
@@ -38,10 +41,10 @@ export function buildWorkspaceNetworkPlan(workspace: TenantWorkspace): Workspace
     internal: true,
     driver: 'bridge',
     publishedHostPorts: Object.freeze([]),
-    attachNetworks: Object.freeze([networkName, DATABASE_NETWORK_ID]),
+    attachNetworks,
     networkCreateArgs,
-    containerNetworkArgs: Object.freeze([`--network=${networkName}`]),
-    runtimeEnforcement: 'pending-host-runtime',
+    containerNetworkArgs: Object.freeze(attachNetworks.map((network) => `--network=${network}`)),
+    runtimeEnforcement: 'rootless-podman',
   });
 }
 

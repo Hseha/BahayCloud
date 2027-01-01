@@ -28,13 +28,17 @@ function workspace(overrides: Partial<TenantWorkspace> = {}): TenantWorkspace {
   };
 }
 
+const IMAGE = process.env.BAHAY_WORKSPACE_IMAGE ?? 'bahaycloud/workspace:latest';
+
 const PODMAN_AVAILABLE =
   spawnSync('podman', ['--version'], {
     encoding: 'utf8',
     stdio: 'ignore',
+  }).status === 0 &&
+  spawnSync('podman', ['image', 'exists', IMAGE], {
+    encoding: 'utf8',
+    stdio: 'ignore',
   }).status === 0;
-
-const IMAGE = process.env.BAHAY_WORKSPACE_IMAGE ?? 'bahaycloud/workspace:latest';
 
 async function podmanInspect(...args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('podman', args, {

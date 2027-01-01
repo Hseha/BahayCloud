@@ -61,7 +61,8 @@ describe('PodmanRuntime (rootless adapter)', () => {
     expect(capturedArgs).not.toContain('--publish');
     expect(capturedArgs[0]).toBe('container');
     expect(capturedArgs[1]).toBe('create');
-    expect(capturedArgs[2]).toBe('--detach');
+    expect(capturedArgs[2]).toBe('--name=bahay-ws-ws_a');
+    expect(capturedArgs).not.toContain('--detach');
   });
 
   it('start/stop/rm emit the expected podman subcommands', async () => {

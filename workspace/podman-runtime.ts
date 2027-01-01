@@ -128,7 +128,7 @@ export class PodmanRuntime implements ContainerRuntime {
   }
 
   async createContainer(args: readonly string[]): Promise<string> {
-    return this.podman(['container', 'create', '--detach', ...args]);
+    return this.podman(['container', 'create', ...args]);
   }
 
   async startContainer(containerName: string): Promise<void> {

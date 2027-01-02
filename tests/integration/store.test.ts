@@ -124,16 +124,21 @@ describe('platform store', () => {
     raw.close();
   });
 
-  it('tracks heavy task lifecycle', () => {
+  it('tracks heavy task lifecycle and rejects invalid transitions', () => {
     const store = new PlatformStore(':memory:');
     const task = store.createHeavyTask('preflight', 'ws_demo');
     expect(task.state).toBe('queued');
+    expect(task.attempt).toBe(0);
     const running = store.updateHeavyTaskState(task.taskId, 'running');
     expect(running.startedAt).not.toBeNull();
     expect(running.completedAt).toBeNull();
+    expect(running.attempt).toBe(1);
     const done = store.updateHeavyTaskState(task.taskId, 'succeeded', 'clean');
     expect(done.completedAt).not.toBeNull();
     expect(done.outcomeSummary).toBe('clean');
+    expect(() => store.updateHeavyTaskState(task.taskId, 'running')).toThrow(
+      /Illegal heavy task transition/,
+    );
     expect(() => store.updateHeavyTaskState('task_missing', 'running')).toThrow(/not found/);
     store.close();
   });

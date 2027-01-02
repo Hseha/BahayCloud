@@ -28,9 +28,10 @@
 ## Heavy Task
 
 - **Purpose**: Tracks serialized pre-flight and build work.
-- **Key fields**: task identifier, task type, workspace identifier, state, created time, started time, completed time, and outcome summary.
-- **Validation**: Only one heavy task may run on the host at a time.
-- **State transitions**: `queued` -> `running` -> `succeeded`, `failed`, or `cancelled`.
+- **Key fields**: task identifier, task type (`preflight` or `build`), workspace identifier, state, created time, started time, completed time, outcome summary, attempt, maximum attempts, idempotency key, worker identifier, lease expiry, cancellation request time, timeout, and idempotency flag.
+- **Validation**: Only one heavy task may run on the host at a time, enforced by an atomic SQLite claim transaction and a partial unique index on running tasks. Idempotency keys are unique and must match the original task type and workspace. Timeouts and retries are bounded; only tasks marked idempotent may retry up to `max_attempts`.
+- **State transitions**: `queued` -> `running` or `cancelled`; `running` -> `succeeded`, `failed`, `cancelled`, or `queued` (bounded idempotent retry only). Terminal states are immutable.
+- **Recovery policy**: An expired running lease is marked `failed` with an interrupted outcome and is never auto-succeeded or auto-retried. Queued tasks resume only when a registered executor accepts the task type; otherwise they fail explicitly because in-memory operation closures are not persisted. The queue exposes no task HTTP endpoints yet.
 
 ## Resource Limit
 

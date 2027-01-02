@@ -4,7 +4,7 @@ A self-hosted, multi-tenant student Platform-as-a-Service (PaaS) engine built fo
 
 BahayCloud gives students a Git-to-live-URL deployment flow on their own hardware, while protecting the host and every tenant through pre-flight safety checks, isolated workspaces, serialized heavy-task execution, privacy-separated administration, and storage governance.
 
-> **Status:** Architecture and specification are complete, and the implementation is underway. The pre-flight MVP and workspace-foundation slice are implemented and tested (Fastify control-plane API, React console, SQLite WAL persistence, local account/session authentication with `student`/`admin` roles and tenant ownership enforcement, workspace limit validation/enforcement plans, storage-quota deployment gating, and the private-network boundary model). Container/cgroup runtime enforcement, real Podman network isolation, host provisioning, and remaining portal/queue features are not yet applied or verified on the target host. Direct target-host verification on 2027-01-02 confirmed the host is reachable and matches the hardware baseline but is **not yet ready** for deployment; see the [Host Readiness Audit](docs/deployment/host-readiness-audit.md) and [Workspace Foundation](docs/architecture/workspace-foundation.md) for scope and explicit limitations.
+> **Status:** Architecture and specification are complete, and the implementation is underway. The pre-flight MVP and workspace-foundation slice are implemented and tested (Fastify control-plane API, React console, SQLite WAL persistence, local account/session authentication with `student`/`admin` roles and tenant ownership enforcement, workspace limit validation/enforcement plans, storage-quota deployment gating, private-network boundary model, and a durable capacity-one heavy-task queue for pre-flight execution). Container/cgroup runtime enforcement, real Podman network isolation, host provisioning, real build execution, and remaining portal features are not yet applied or verified on the target host. Direct target-host verification on 2027-01-02 confirmed the host is reachable and matches the hardware baseline but is **not yet ready** for deployment; see the [Host Readiness Audit](docs/deployment/host-readiness-audit.md) and [Workspace Foundation](docs/architecture/workspace-foundation.md) for scope and explicit limitations.
 
 ## Overview
 
@@ -44,7 +44,7 @@ Findings identify the prohibited pattern category, location, and remediation gui
 
 ### Controlled heavy-task execution
 
-Pre-flight scans and builds are serialized through a persistent queue so concurrent tenants cannot overwhelm the 2-core host. Tasks record `queued`, `running`, `succeeded`, `failed`, and `cancelled` states, with timeouts, cancellation, and bounded retries.
+Pre-flight scans and builds share one persistent SQLite-backed queue so concurrent tenants cannot overwhelm the 2-core host. Tasks record `queued`, `running`, `succeeded`, `failed`, and `cancelled` states, with atomic capacity-one claims, worker leases and heartbeats, bounded timeouts, cancellation propagation, idempotency keys, and bounded idempotent-only retries. Startup recovery marks expired running leases `failed` and never auto-succeeds or auto-retries them; queued tasks require a registered executor after restart. Pre-flight execution currently runs through this queue; real build execution remains unimplemented, and task list/status/cancel HTTP endpoints are not exposed.
 
 ### Privacy-separated administration
 

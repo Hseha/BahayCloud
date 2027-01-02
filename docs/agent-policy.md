@@ -81,17 +81,10 @@ None currently.
 
 Read the relevant handoff fully before starting. Do not redo completed work or re-derive verified findings.
 
-### Dependency security remediation (`fix/dependency-security-advisories`)
-
-- **Summary**: Remediated dependency security advisories by upgrading `@fastify/static` to `^11.0.0`, `zod` to `^4.6.7`, `vite` to `^6.4.6`, and `vitest` to `^4.1.12`, then refreshing the lockfile. No application source files were changed. Two moderate `glob` advisories remain accepted (`#25`/`#26`); no overrides were added.
-- **Files modified**: `package.json`, `package-lock.json`.
-- **Related functional requirement or user story**: None — dependency security maintenance.
-- **Cross-domain changes**: Root dependency configuration (`package.json`, `package-lock.json`) was changed under explicit user request; no frontend/UI or backend source changes were made.
-- **Tests added or updated**: None added or updated. Existing validation passed: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (12 files passed / 1 skipped; 77 tests passed / 2 skipped), and `npm run build`.
-- **Commit**: `46e0ad8` — `fix(deps): remediate dependency security advisories`.
+None currently.
 
 ### Documentation Handoff Queue
 
 Features or fixes awaiting documentation by Junie CLI. Junie CLI should check this list before starting documentation work.
 
-- `fix/dependency-security-advisories` — document the dependency security upgrades, validation results, and the two accepted moderate `glob` advisories if release/security documentation needs updating; see the handoff above.
+None currently.

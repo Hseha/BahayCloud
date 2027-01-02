@@ -280,11 +280,29 @@ export class HeavyTaskQueue {
     try {
       while (!this.stopping) {
         this.recoverExpired();
+        // Acquire the global capacity lock; if another worker already holds it,
+        // the queue must wait rather than claim a new task – this prevents
+        // two queue instances sharing the same SQLite DB from executing
+        // work concurrently.
+        if (
+          !this.store.acquireCapacityLock(
+            this.workerId,
+            new Date(this.now().getTime() + this.leaseDurationMs),
+          )
+        ) {
+          break;
+        }
         const now = this.now();
         const leaseExpiresAt = new Date(now.getTime() + this.leaseDurationMs);
         const task = this.store.claimNextHeavyTask(this.workerId, leaseExpiresAt, now);
-        if (!task) break;
+        if (!task) {
+          // No task claimed – release the lock so another worker can proceed.
+          this.store.releaseCapacityLock(this.workerId);
+          break;
+        }
         await this.executeTask(task);
+        // Task finished (succeeded/failed/cancelled) – free the capacity lock.
+        this.store.releaseCapacityLock(this.workerId);
       }
     } finally {
       this.draining = false;
@@ -367,6 +385,7 @@ export class HeavyTaskQueue {
         } catch (error) {
           stopHeartbeat();
           this.reportError(error);
+          this.store.releaseCapacityLock(this.workerId ?? '');
           const leaseError = new HeavyTaskLeaseLostError('Heavy task lease renewal failed.');
           if (!controller.signal.aborted) {
             controller.abort(leaseError);
@@ -416,6 +435,7 @@ export class HeavyTaskQueue {
       if (this.active === active) {
         this.active = null;
       }
+      this.store.releaseCapacityLock(this.workerId ?? '');
       if (!retrying) {
         this.operations.delete(task.taskId);
       }

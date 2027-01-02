@@ -1012,4 +1012,80 @@ describe('durable heavy-task queue', () => {
     expect(store.listDeployments()).toEqual([]);
     expect(store.listHeavyTasks().filter((task) => task.taskType === 'build')).toHaveLength(0);
   });
+
+  it('does not allow a second queue to claim a task while the first queue’s executor is still pending after lease loss', async () => {
+    const dbPath = createTempDbPath();
+    const storeA = openStore(dbPath);
+    const storeB = openStore(dbPath);
+    const releaseA = deferred();
+    let active = 0;
+    let maxActive = 0;
+    const buildExecutor = {
+      idempotent: true,
+      execute: async (): Promise<string> => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        // keep running until explicitly resolved
+        return releaseA.promise
+          .then(() => 'a-succeeded')
+          .finally(() => {
+            active -= 1;
+          });
+      },
+    };
+    const queueA = openQueue({
+      store: storeA,
+      workerId: 'workerA',
+      pollIntervalMs: 5,
+      leaseDurationMs: 100,
+      executors: { build: buildExecutor },
+    });
+    const queueB = openQueue({
+      store: storeB,
+      workerId: 'workerB',
+      pollIntervalMs: 5,
+      leaseDurationMs: 100,
+      executors: { build: buildExecutor },
+    });
+
+    queueA.start();
+    queueB.start();
+
+    // Enqueue task A
+    const taskA = queueA.enqueue({
+      taskType: 'build',
+      workspaceId: 'ws_cross',
+      idempotencyKey: 'cross-a',
+    }).task;
+
+    // Wait until A is claimed
+    await waitFor(() => storeA.getHeavyTask(taskA.taskId)?.state === 'running');
+
+    // Enqueue task B; it should stay queued because A’s capacity lock is held
+    const taskB = queueB.enqueue({
+      taskType: 'build',
+      workspaceId: 'ws_cross',
+      idempotencyKey: 'cross-b',
+    }).task;
+    expect(storeB.getHeavyTask(taskB.taskId)?.state).toBe('queued');
+
+    // Wait past the lease expiry while A’s executor is still pending
+    await new Promise((r) => setTimeout(r, 200));
+
+    // B’s task must still be queued – the capacity lock blocks it
+    expect(storeB.getHeavyTask(taskB.taskId)?.state).toBe('queued');
+
+    // Resolve A’s executor
+    releaseA.resolve();
+    await waitFor(() => storeA.getHeavyTask(taskA.taskId)?.state === 'succeeded');
+
+    // After A settles, B should be able to claim and run
+    const waitB = queueB.waitForTask(taskB.taskId);
+    await new Promise((r) => setTimeout(r, 150));
+    const doneB = await waitB;
+    expect(doneB.state).toBe('succeeded');
+    expect(maxActive).toBe(1);
+    await closeQueue(queueA);
+    await closeQueue(queueB);
+  });
 });

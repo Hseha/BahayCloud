@@ -281,6 +281,12 @@ export class PlatformStore {
         CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_idempotency_idx
           ON heavy_tasks(idempotency_key) WHERE idempotency_key IS NOT NULL;
       `);
+      this.db.exec(
+        `CREATE TABLE IF NOT EXISTS capacity_lock (
+          worker_id TEXT PRIMARY KEY,
+          expires_at TEXT
+        )`,
+      );
     });
     migrate.immediate();
   }
@@ -957,6 +963,23 @@ export class PlatformStore {
       return this.toHeavyTask(updated);
     });
     return retry.immediate();
+  }
+
+  acquireCapacityLock(workerId: string, leaseExpiresAt: Date): boolean {
+    const lock = this.db.prepare('SELECT * FROM capacity_lock LIMIT 1').get() as
+      | {
+          worker_id: string | null;
+        }
+      | undefined;
+    if (lock && lock.worker_id) return false;
+    const result = this.db
+      .prepare('INSERT OR IGNORE INTO capacity_lock (worker_id, expires_at) VALUES (?, ?)')
+      .run(workerId, leaseExpiresAt.toISOString());
+    return result.changes === 1;
+  }
+
+  releaseCapacityLock(workerId: string): void {
+    this.db.prepare('DELETE FROM capacity_lock WHERE worker_id = ?').run(workerId);
   }
 
   updateHeavyTaskState(

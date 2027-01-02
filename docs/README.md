@@ -17,6 +17,7 @@ Documentation for BahayCloud, a self-hosted, multi-tenant student PaaS engine. S
 
 - [Main README](../README.md)
 - [Dependency security maintenance](dependency-security-maintenance.md)
+- [Host readiness audit](deployment/host-readiness-audit.md)
 - [Milestone 01: Pre-Flight MVP](milestones/milestone-01-preflight-mvp.md)
 - [Feature specification](../specs/001-bahaycloud-core-architecture/spec.md)
 - [Implementation plan](../specs/001-bahaycloud-core-architecture/plan.md)

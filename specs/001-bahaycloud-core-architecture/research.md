@@ -147,7 +147,7 @@
 
 ## Decision: restic/borg backup with restore drills
 
-**Decision**: Run nightly database dumps and workspace snapshots with restic or borg, retain configurable history, and validate restore during quickstart testing.
+**Decision**: Run nightly database dumps and workspace snapshots with restic or borg, retain configurable history, include secrets only in encrypted backups, target a 24-hour RPO and approximately 1-hour RTO, and validate restore during quickstart testing.
 
 **Rationale**: A single self-hosted host needs an explicit recovery path. Nightly backups meet a 24-hour RPO, and restore drills prove the approximately 1-hour RTO.
 
@@ -178,9 +178,9 @@
 
 ## Decision: Performance budget and host readiness
 
-**Decision**: Cap the systemd journal at 200 MB, sample telemetry at 15 seconds or slower, serialize builds at 768 MB and 1 CPU for at most 30 minutes, enable PHP OPcache and Laravel production caches, use Caddy compression/immutable caching, and move build images to Node 22 LTS. Close host readiness blockers: rootless Podman/user lingering, ext4 `prjquota`, nftables firewall, Caddy, restic, updated Tailscale/nginx, and quota tools.
+**Decision**: Cap the systemd journal at 200 MB, sample telemetry at 15 seconds or slower, serialize builds at 768 MB and 1 CPU for at most 30 minutes, enable PHP OPcache and Laravel production caches, use Caddy compression/immutable caching, move the host runtime to Node 22 LTS or newer, and use Node 22 LTS build images. Close host readiness blockers: rootless Podman/user lingering, ext4 `prjquota` with separate project/shared directories, a verified UFW/nftables firewall, Caddy, restic, updated Tailscale/nginx, quota tools, and scoped privileged host access.
 
-**Rationale**: The verified host has rotational disks, 3.7 GiB RAM, no container runtime, no quotas, no firewall, outdated packages, and PHP upload/session/cookie mismatches. These decisions fit the two-workspace budget and preserve headroom.
+**Rationale**: The verified host has rotational disks, 3.7 GiB RAM, no container runtime, no quotas, an active UFW whose live ruleset could not be verified without root, missing Caddy/restic/quota tooling, EOL Node 20, outdated Tailscale, and PHP upload/session/cookie mismatches. These decisions fit the two-workspace budget and preserve headroom.
 
 **Alternatives considered**:
 - Concurrent builds: rejected because they may exceed aggregate host memory and CPU.

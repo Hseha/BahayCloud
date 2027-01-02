@@ -80,17 +80,31 @@ export interface Deployment {
 }
 
 export type HeavyTaskState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+export type HeavyTaskType = 'preflight' | 'build';
 
 export interface HeavyTask {
   taskId: string;
-  taskType: 'preflight' | 'build';
+  taskType: HeavyTaskType;
   workspaceId: string;
   state: HeavyTaskState;
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
   outcomeSummary: string | null;
+  attempt: number;
+  maxAttempts: number;
+  idempotencyKey: string | null;
+  workerId: string | null;
+  leaseExpiresAt: string | null;
+  cancelRequestedAt: string | null;
+  timeoutMs: number;
+  idempotent: boolean;
 }
+
+export const DEFAULT_HEAVY_TASK_TIMEOUT_MS = 60_000;
+export const MAX_HEAVY_TASK_TIMEOUT_MS = 30 * 60_000;
+export const DEFAULT_HEAVY_TASK_MAX_ATTEMPTS = 1;
+export const MAX_HEAVY_TASK_MAX_ATTEMPTS = 3;
 
 export const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
 

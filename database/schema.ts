@@ -85,7 +85,15 @@ CREATE TABLE IF NOT EXISTS heavy_tasks (
   created_at TEXT NOT NULL,
   started_at TEXT,
   completed_at TEXT,
-  outcome_summary TEXT
+  outcome_summary TEXT,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 1,
+  idempotency_key TEXT,
+  worker_id TEXT,
+  lease_expires_at TEXT,
+  cancel_requested_at TEXT,
+  timeout_ms INTEGER NOT NULL DEFAULT 60000,
+  idempotent INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS quota_snapshots (

@@ -86,14 +86,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T032 [P] [US3] Add integration tests proving one-worker serialization and queue state transitions in tests/integration/test_heavy_task_queue.*
+- [x] T032 [P] [US3] Add integration tests proving one-worker serialization, durable recovery, idempotency, timeouts, cancellation, and queue state transitions in tests/integration/heavy-task-queue.test.ts and tests/unit/heavy-task-state.test.ts
 
 ### Implementation for User Story 3
 
-- [ ] T033 [P] [US3] Implement capacity-one Heavy Task queue for pre-flight and build work in deployment/
-- [ ] T034 [US3] Implement queued, running, succeeded, failed, and cancelled task transitions in deployment/
-- [ ] T035 [US3] Implement failure and cancellation worker-release behavior in deployment/
-- [ ] T036 [US3] Apply serialized execution to both pre-flight and build phases without exceeding 2-core/3.7 GB host assumptions in deployment/
+- [x] T033 [P] [US3] Implement capacity-one Heavy Task queue for pre-flight and build work in deployment/
+- [x] T034 [US3] Implement queued, running, succeeded, failed, and cancelled task transitions in deployment/
+- [x] T035 [US3] Implement failure and cancellation worker-release behavior in deployment/
+- [ ] T036 [US3] Apply serialized execution to both pre-flight and build phases without exceeding 2-core/3.7 GB host assumptions in deployment/ (pre-flight is serialized; real build execution remains pending T066)
 
 **Checkpoint**: User Story 3 independently proves serialized heavy-task execution.
 
@@ -172,7 +172,7 @@
 - [ ] T074 Implement runtime hardening: non-root containers, read-only root filesystem, dropped capabilities, seccomp defaults, egress policy, and rate limits in workspace/ (FR-041)
 - [ ] T075 Implement deployment rollback, redeploy, failed-provisioning cleanup, and health/readiness gating in deployment/ (FR-042)
 - [ ] T076 Implement idle-stop and wake-on-request behavior that preserves data in workspace/ (FR-032, FR-042; see FR-063/FR-064 auto-sleep tasks T101–T106)
-- [ ] T077 Implement durable SQLite queue state, crash recovery, task timeouts, cancellation propagation, idempotency, and bounded retries in deployment/ (FR-043)
+- [x] T077 Implement durable SQLite queue state, crash recovery, task timeouts, cancellation propagation, idempotency, and bounded retries in deployment/ (FR-043)
 - [ ] T078 Implement telemetry units, sampling, retention, and live/stale/unavailable states in telemetry/ (FR-044)
 - [ ] T079 Implement nightly database dumps and workspace snapshots with restic/borg and a documented restore drill in workspace/ (FR-045)
 - [ ] T080 Implement RA 10173 consent, retention, breach-response, and data-subject controls in administration/ (FR-046)

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ContractValidator, findRepoRoot } from '../contracts/validator.js';
 import { PlatformStore } from '../database/store.js';
 import type { AuthUser, PublicUser } from '../database/models.js';
+import { HeavyTaskQueue } from '../deployment/heavy-task-queue.js';
 import { createSubmissionId, type PreflightResult } from '../deployment/models.js';
 import { preflightGate, runPreflight } from '../deployment/preflight/gate.js';
 import { buildWorkspaceNetworkPlan } from '../network/workspace-network.js';
@@ -186,10 +187,15 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     ensureBootstrapAdmin(store, options.bootstrapAdmin);
   }
   const app = Fastify({ logger: false });
+  const heavyTaskQueue = new HeavyTaskQueue({ store });
 
   app.decorate('platformStore', store);
   app.decorate('contracts', contracts);
   app.decorateRequest('authUser', null);
+  app.addHook('onClose', async () => {
+    await heavyTaskQueue.stop();
+  });
+  heavyTaskQueue.start();
 
   app.addHook('preHandler', async (request, reply) => {
     if (!request.url.startsWith('/api/')) return;
@@ -410,15 +416,39 @@ export function buildServer(options: BuildServerOptions = {}): FastifyInstance {
     }
 
     const submissionId = createSubmissionId();
-    const result = runPreflight(submissionId, input.files);
-    contracts.assertValid('preflight-result', result);
+    let preflightResult: PreflightResult | null = null;
+    const enqueued = heavyTaskQueue.enqueue(
+      {
+        taskType: 'preflight',
+        workspaceId: workspace.workspaceId,
+        idempotencyKey: submissionId,
+      },
+      () => {
+        const result = runPreflight(submissionId, input.files);
+        contracts.assertValid('preflight-result', result);
+        preflightResult = result;
+        return result.findings.length === 0
+          ? result.outcome
+          : `${result.outcome}: ${result.findings.length} finding(s)`;
+      },
+    );
+
+    const completed = await heavyTaskQueue.waitForTask(enqueued.task.taskId);
+    if (completed.state !== 'succeeded' || preflightResult === null) {
+      return sendError(
+        reply,
+        503,
+        'PREFLIGHT_INTERRUPTED',
+        completed.outcomeSummary ?? 'Pre-flight execution did not complete.',
+      );
+    }
 
     const audit = store.recordPreflightAudit({
       submissionId,
       workspaceId: workspace.workspaceId,
       repositoryRef: input.repositoryRef,
       commitSha: input.commitSha ?? null,
-      result,
+      result: preflightResult,
     });
 
     return reply.code(200).send(

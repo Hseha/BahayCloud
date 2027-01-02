@@ -1,6 +1,10 @@
 import Database from 'better-sqlite3';
 import {
+  DEFAULT_HEAVY_TASK_MAX_ATTEMPTS,
+  DEFAULT_HEAVY_TASK_TIMEOUT_MS,
   DEFAULT_IDLE_TIMEOUT_SECONDS,
+  MAX_HEAVY_TASK_MAX_ATTEMPTS,
+  MAX_HEAVY_TASK_TIMEOUT_MS,
   createDeploymentId,
   createTaskId,
   type Deployment,
@@ -8,8 +12,13 @@ import {
   type DeploymentTransitionReason,
   type HeavyTask,
   type HeavyTaskState,
+  type HeavyTaskType,
   type PreflightResult,
 } from '../deployment/models.js';
+import {
+  assertHeavyTaskTransition,
+  isTerminalHeavyTaskState,
+} from '../deployment/heavy-task-state.js';
 import { assertDeploymentTransition } from '../deployment/state.js';
 import type { QuotaSnapshot } from '../workspace/quota.js';
 import { assertValidResourceLimits } from '../workspace/limits.js';
@@ -92,13 +101,21 @@ interface PreflightAuditRow {
 
 interface HeavyTaskRow {
   task_id: string;
-  task_type: HeavyTask['taskType'];
+  task_type: HeavyTaskType;
   workspace_id: string;
   state: HeavyTaskState;
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
   outcome_summary: string | null;
+  attempt: number;
+  max_attempts: number;
+  idempotency_key: string | null;
+  worker_id: string | null;
+  lease_expires_at: string | null;
+  cancel_requested_at: string | null;
+  timeout_ms: number;
+  idempotent: number;
 }
 
 interface QuotaRow {
@@ -125,14 +142,181 @@ export interface CreateDeploymentInput {
   idleTimeoutSeconds?: number;
 }
 
+export interface EnqueueHeavyTaskInput {
+  taskType: HeavyTaskType;
+  workspaceId: string;
+  idempotencyKey?: string | null;
+  timeoutMs?: number;
+  maxAttempts?: number;
+  idempotent?: boolean;
+}
+
+export interface EnqueueHeavyTaskResult {
+  task: HeavyTask;
+  created: boolean;
+}
+
+export interface HeavyTaskLeaseRenewal {
+  renewed: boolean;
+  cancelRequested: boolean;
+  state: HeavyTaskState | null;
+}
+
+const MAX_OUTCOME_SUMMARY_LENGTH = 2000;
+
+const LEGACY_HEAVY_TASK_COLUMNS = [
+  'task_id',
+  'task_type',
+  'workspace_id',
+  'state',
+  'created_at',
+  'started_at',
+  'completed_at',
+  'outcome_summary',
+] as const;
+
+const HEAVY_TASK_COLUMN_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
+  ['attempt', 'ALTER TABLE heavy_tasks ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0'],
+  ['max_attempts', 'ALTER TABLE heavy_tasks ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 1'],
+  ['idempotency_key', 'ALTER TABLE heavy_tasks ADD COLUMN idempotency_key TEXT'],
+  ['worker_id', 'ALTER TABLE heavy_tasks ADD COLUMN worker_id TEXT'],
+  ['lease_expires_at', 'ALTER TABLE heavy_tasks ADD COLUMN lease_expires_at TEXT'],
+  ['cancel_requested_at', 'ALTER TABLE heavy_tasks ADD COLUMN cancel_requested_at TEXT'],
+  ['timeout_ms', 'ALTER TABLE heavy_tasks ADD COLUMN timeout_ms INTEGER NOT NULL DEFAULT 60000'],
+  ['idempotent', 'ALTER TABLE heavy_tasks ADD COLUMN idempotent INTEGER NOT NULL DEFAULT 0'],
+];
+
+const REQUIRED_HEAVY_TASK_COLUMNS = [
+  ...LEGACY_HEAVY_TASK_COLUMNS,
+  ...HEAVY_TASK_COLUMN_MIGRATIONS.map(([name]) => name),
+] as const;
+
+function boundedOutcomeSummary(summary: string | null): string | null {
+  if (summary === null) return null;
+  return summary.slice(0, MAX_OUTCOME_SUMMARY_LENGTH);
+}
+
+function validateHeavyTaskTimeout(timeoutMs: number): number {
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_HEAVY_TASK_TIMEOUT_MS) {
+    throw new Error(
+      `Heavy task timeout must be an integer between 1 and ${MAX_HEAVY_TASK_TIMEOUT_MS} ms`,
+    );
+  }
+  return timeoutMs;
+}
+
+function validateHeavyTaskMaxAttempts(maxAttempts: number): number {
+  if (
+    !Number.isInteger(maxAttempts) ||
+    maxAttempts < 1 ||
+    maxAttempts > MAX_HEAVY_TASK_MAX_ATTEMPTS
+  ) {
+    throw new Error(
+      `Heavy task maxAttempts must be an integer between 1 and ${MAX_HEAVY_TASK_MAX_ATTEMPTS}`,
+    );
+  }
+  return maxAttempts;
+}
+
 export class PlatformStore {
   private readonly db: Database.Database;
 
   constructor(filename = ':memory:') {
     this.db = new Database(filename);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('foreign_keys = ON');
-    this.db.exec(SCHEMA_SQL);
+    try {
+      this.db.pragma('journal_mode = WAL');
+      this.db.pragma('foreign_keys = ON');
+      this.db.exec(SCHEMA_SQL);
+      this.migrateHeavyTaskSchema();
+    } catch (error) {
+      try {
+        this.db.close();
+      } catch {
+        // Preserve the original initialization failure.
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to initialize platform database schema: ${message}`, {
+        cause: error,
+      });
+    }
+  }
+
+  private migrateHeavyTaskSchema(): void {
+    const migrate = this.db.transaction((): void => {
+      const table = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'heavy_tasks'")
+        .get() as { name: string } | undefined;
+      if (!table) {
+        throw new Error('Required heavy_tasks table is missing after schema initialization');
+      }
+      const columns = this.db.prepare('PRAGMA table_info(heavy_tasks)').all() as Array<{
+        name: string;
+      }>;
+      const existing = new Set(columns.map((column) => column.name));
+      const missingLegacy = LEGACY_HEAVY_TASK_COLUMNS.filter((name) => !existing.has(name));
+      if (missingLegacy.length > 0) {
+        throw new Error(
+          `Unsupported heavy_tasks schema; missing legacy columns: ${missingLegacy.join(', ')}`,
+        );
+      }
+      for (const [name, statement] of HEAVY_TASK_COLUMN_MIGRATIONS) {
+        if (!existing.has(name)) {
+          this.db.exec(statement);
+          existing.add(name);
+        }
+      }
+      const missingAfterMigration = REQUIRED_HEAVY_TASK_COLUMNS.filter(
+        (name) => !existing.has(name),
+      );
+      if (missingAfterMigration.length > 0) {
+        throw new Error(
+          `Failed to migrate heavy_tasks schema; missing columns: ${missingAfterMigration.join(', ')}`,
+        );
+      }
+      this.db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_running_unique_idx
+          ON heavy_tasks(state) WHERE state = 'running';
+        CREATE INDEX IF NOT EXISTS heavy_tasks_queued_idx
+          ON heavy_tasks(state, created_at, task_id);
+        CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_idempotency_idx
+          ON heavy_tasks(idempotency_key) WHERE idempotency_key IS NOT NULL;
+      `);
+      this.db.exec(
+        `CREATE TABLE IF NOT EXISTS capacity_lock (
+          id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+          worker_id TEXT NOT NULL,
+          expires_at TEXT NOT NULL
+        )`,
+      );
+      this.migrateCapacityLockSchema();
+    });
+    migrate.immediate();
+  }
+
+  private migrateCapacityLockSchema(): void {
+    const tableInfo = this.db.prepare('PRAGMA table_info(capacity_lock)').all() as Array<{
+      name: string;
+    }>;
+    if (tableInfo.length === 0) return;
+    const hasId = tableInfo.some((column) => column.name === 'id');
+    const hasWorkerId = tableInfo.some((column) => column.name === 'worker_id');
+    if (hasId && hasWorkerId) return;
+    const existing = this.db
+      .prepare('SELECT worker_id, expires_at FROM capacity_lock LIMIT 1')
+      .get() as { worker_id: string; expires_at: string } | undefined;
+    this.db.exec('DROP TABLE IF EXISTS capacity_lock');
+    this.db.exec(
+      `CREATE TABLE capacity_lock (
+        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        worker_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      )`,
+    );
+    if (existing) {
+      this.db
+        .prepare('INSERT INTO capacity_lock (id, worker_id, expires_at) VALUES (1, ?, ?)')
+        .run(existing.worker_id, existing.expires_at);
+    }
   }
 
   close(): void {
@@ -435,34 +619,389 @@ export class PlatformStore {
     }
   }
 
-  createHeavyTask(taskType: HeavyTask['taskType'], workspaceId: string): HeavyTask {
-    const task: HeavyTask = {
-      taskId: createTaskId(),
-      taskType,
-      workspaceId,
-      state: 'queued',
-      createdAt: new Date().toISOString(),
-      startedAt: null,
-      completedAt: null,
-      outcomeSummary: null,
-    };
-    this.db
+  enqueueHeavyTask(input: EnqueueHeavyTaskInput): EnqueueHeavyTaskResult {
+    const timeoutMs = validateHeavyTaskTimeout(input.timeoutMs ?? DEFAULT_HEAVY_TASK_TIMEOUT_MS);
+    const maxAttempts = validateHeavyTaskMaxAttempts(
+      input.maxAttempts ?? DEFAULT_HEAVY_TASK_MAX_ATTEMPTS,
+    );
+    const idempotencyKey = input.idempotencyKey?.trim() || null;
+    const idempotent = input.idempotent === true;
+
+    const enqueue = this.db.transaction((): EnqueueHeavyTaskResult => {
+      if (idempotencyKey !== null) {
+        const existing = this.db
+          .prepare('SELECT * FROM heavy_tasks WHERE idempotency_key = ?')
+          .get(idempotencyKey) as HeavyTaskRow | undefined;
+        if (existing) {
+          if (
+            existing.task_type !== input.taskType ||
+            existing.workspace_id !== input.workspaceId
+          ) {
+            throw new Error(`Heavy task idempotency key conflict: ${idempotencyKey}`);
+          }
+          return { task: this.toHeavyTask(existing), created: false };
+        }
+      }
+
+      const task: HeavyTask = {
+        taskId: createTaskId(),
+        taskType: input.taskType,
+        workspaceId: input.workspaceId,
+        state: 'queued',
+        createdAt: new Date().toISOString(),
+        startedAt: null,
+        completedAt: null,
+        outcomeSummary: null,
+        attempt: 0,
+        maxAttempts,
+        idempotencyKey,
+        workerId: null,
+        leaseExpiresAt: null,
+        cancelRequestedAt: null,
+        timeoutMs,
+        idempotent,
+      };
+      this.db
+        .prepare(
+          `INSERT INTO heavy_tasks (
+            task_id, task_type, workspace_id, state, created_at, started_at,
+            completed_at, outcome_summary, attempt, max_attempts, idempotency_key,
+            worker_id, lease_expires_at, cancel_requested_at, timeout_ms, idempotent
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          task.taskId,
+          task.taskType,
+          task.workspaceId,
+          task.state,
+          task.createdAt,
+          task.startedAt,
+          task.completedAt,
+          task.outcomeSummary,
+          task.attempt,
+          task.maxAttempts,
+          task.idempotencyKey,
+          task.workerId,
+          task.leaseExpiresAt,
+          task.cancelRequestedAt,
+          task.timeoutMs,
+          task.idempotent ? 1 : 0,
+        );
+      return { task, created: true };
+    });
+
+    return enqueue.immediate();
+  }
+
+  createHeavyTask(
+    taskType: HeavyTaskType,
+    workspaceId: string,
+    options: Omit<EnqueueHeavyTaskInput, 'taskType' | 'workspaceId'> = {},
+  ): HeavyTask {
+    return this.enqueueHeavyTask({ taskType, workspaceId, ...options }).task;
+  }
+
+  getHeavyTask(taskId: string): HeavyTask | null {
+    const row = this.db.prepare('SELECT * FROM heavy_tasks WHERE task_id = ?').get(taskId) as
+      HeavyTaskRow | undefined;
+    return row ? this.toHeavyTask(row) : null;
+  }
+
+  listHeavyTasks(workspaceId?: string): HeavyTask[] {
+    const rows = (
+      workspaceId
+        ? this.db
+            .prepare(
+              `SELECT * FROM heavy_tasks WHERE workspace_id = ?
+               ORDER BY created_at ASC, rowid ASC`,
+            )
+            .all(workspaceId)
+        : this.db.prepare('SELECT * FROM heavy_tasks ORDER BY created_at ASC, rowid ASC').all()
+    ) as HeavyTaskRow[];
+    return rows.map((row) => this.toHeavyTask(row));
+  }
+
+  claimNextHeavyTask(
+    workerId: string,
+    leaseExpiresAt: Date,
+    now: Date = new Date(),
+  ): HeavyTask | null {
+    const nowIso = now.toISOString();
+    const leaseIso = leaseExpiresAt.toISOString();
+    const claim = this.db.transaction((): HeavyTask | null => {
+      this.recoverExpiredHeavyTaskRows(nowIso);
+      const running = this.db
+        .prepare("SELECT 1 AS present FROM heavy_tasks WHERE state = 'running' LIMIT 1")
+        .get();
+      if (running) return null;
+
+      const candidate = this.db
+        .prepare(
+          `SELECT * FROM heavy_tasks
+           WHERE state = 'queued'
+           ORDER BY created_at ASC, rowid ASC
+           LIMIT 1`,
+        )
+        .get() as HeavyTaskRow | undefined;
+      if (!candidate) return null;
+
+      const result = this.db
+        .prepare(
+          `UPDATE heavy_tasks
+           SET state = 'running',
+               started_at = COALESCE(started_at, ?),
+               completed_at = NULL,
+               worker_id = ?,
+               lease_expires_at = ?,
+               attempt = attempt + 1,
+               cancel_requested_at = NULL
+           WHERE task_id = ? AND state = 'queued'`,
+        )
+        .run(nowIso, workerId, leaseIso, candidate.task_id);
+      if (result.changes !== 1) return null;
+
+      const claimed = this.db
+        .prepare('SELECT * FROM heavy_tasks WHERE task_id = ?')
+        .get(candidate.task_id) as HeavyTaskRow | undefined;
+      return claimed ? this.toHeavyTask(claimed) : null;
+    });
+
+    return claim.immediate();
+  }
+
+  renewHeavyTaskLease(
+    taskId: string,
+    workerId: string,
+    leaseExpiresAt: Date,
+  ): HeavyTaskLeaseRenewal {
+    const result = this.db
       .prepare(
-        `INSERT INTO heavy_tasks (
-          task_id, task_type, workspace_id, state, created_at, started_at, completed_at, outcome_summary
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `UPDATE heavy_tasks
+         SET lease_expires_at = ?
+         WHERE task_id = ? AND state = 'running' AND worker_id = ?`,
       )
-      .run(
-        task.taskId,
-        task.taskType,
-        task.workspaceId,
-        task.state,
-        task.createdAt,
-        task.startedAt,
-        task.completedAt,
-        task.outcomeSummary,
-      );
-    return task;
+      .run(leaseExpiresAt.toISOString(), taskId, workerId);
+    if (result.changes === 0) {
+      const row = this.db.prepare('SELECT state FROM heavy_tasks WHERE task_id = ?').get(taskId) as
+        { state: HeavyTaskState } | undefined;
+      return { renewed: false, cancelRequested: false, state: row?.state ?? null };
+    }
+    const row = this.db
+      .prepare('SELECT state, cancel_requested_at FROM heavy_tasks WHERE task_id = ?')
+      .get(taskId) as { state: HeavyTaskState; cancel_requested_at: string | null } | undefined;
+    return {
+      renewed: true,
+      cancelRequested: row?.cancel_requested_at !== null && row?.cancel_requested_at !== undefined,
+      state: row?.state ?? null,
+    };
+  }
+
+  recoverExpiredHeavyTasks(now: Date = new Date()): HeavyTask[] {
+    const recover = this.db.transaction((): HeavyTask[] =>
+      this.recoverExpiredHeavyTaskRows(now.toISOString()),
+    );
+    return recover.immediate();
+  }
+
+  private recoverExpiredHeavyTaskRows(nowIso: string): HeavyTask[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM heavy_tasks
+         WHERE state = 'running'
+           AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all(nowIso) as HeavyTaskRow[];
+    if (rows.length === 0) return [];
+    const update = this.db.prepare(
+      `UPDATE heavy_tasks
+       SET state = 'failed',
+           completed_at = ?,
+           outcome_summary = ?,
+           worker_id = NULL,
+           lease_expires_at = NULL
+       WHERE task_id = ? AND state = 'running'`,
+    );
+    const summary =
+      'Interrupted: worker lease expired before completion; task was not automatically retried.';
+    return rows.map((row) => {
+      update.run(nowIso, summary, row.task_id);
+      const updated: HeavyTaskRow = {
+        ...row,
+        state: 'failed',
+        completed_at: nowIso,
+        outcome_summary: summary,
+        worker_id: null,
+        lease_expires_at: null,
+      };
+      return this.toHeavyTask(updated);
+    });
+  }
+
+  requestHeavyTaskCancellation(taskId: string, now: Date = new Date()): HeavyTask {
+    const nowIso = now.toISOString();
+    const cancel = this.db.transaction((): HeavyTask => {
+      const row = this.db.prepare('SELECT * FROM heavy_tasks WHERE task_id = ?').get(taskId) as
+        HeavyTaskRow | undefined;
+      if (!row) throw new Error(`Heavy task not found: ${taskId}`);
+      assertHeavyTaskTransition(row.state, 'cancelled');
+      if (row.state === 'queued') {
+        const summary = 'Cancelled before execution.';
+        this.db
+          .prepare(
+            `UPDATE heavy_tasks
+             SET state = 'cancelled',
+                 completed_at = ?,
+                 outcome_summary = ?,
+                 cancel_requested_at = ?
+             WHERE task_id = ? AND state = 'queued'`,
+          )
+          .run(nowIso, summary, nowIso, taskId);
+        const updated: HeavyTaskRow = {
+          ...row,
+          state: 'cancelled',
+          completed_at: nowIso,
+          outcome_summary: summary,
+          cancel_requested_at: nowIso,
+        };
+        return this.toHeavyTask(updated);
+      }
+
+      const cancelRequestedAt = row.cancel_requested_at ?? nowIso;
+      this.db
+        .prepare(
+          `UPDATE heavy_tasks
+           SET cancel_requested_at = ?
+           WHERE task_id = ? AND state = 'running'`,
+        )
+        .run(cancelRequestedAt, taskId);
+      const updated: HeavyTaskRow = { ...row, cancel_requested_at: cancelRequestedAt };
+      return this.toHeavyTask(updated);
+    });
+    return cancel.immediate();
+  }
+
+  finishHeavyTask(
+    taskId: string,
+    workerId: string,
+    state: 'succeeded' | 'failed' | 'cancelled',
+    outcomeSummary: string | null,
+    now: Date = new Date(),
+  ): HeavyTask {
+    const nowIso = now.toISOString();
+    const summary = boundedOutcomeSummary(outcomeSummary);
+    const finish = this.db.transaction((): HeavyTask => {
+      const row = this.db.prepare('SELECT * FROM heavy_tasks WHERE task_id = ?').get(taskId) as
+        HeavyTaskRow | undefined;
+      if (!row) throw new Error(`Heavy task not found: ${taskId}`);
+      assertHeavyTaskTransition(row.state, state);
+      if (row.worker_id !== workerId) {
+        throw new Error(`Heavy task claim lost for ${taskId}`);
+      }
+      const result = this.db
+        .prepare(
+          `UPDATE heavy_tasks
+           SET state = ?,
+               completed_at = ?,
+               outcome_summary = ?,
+               worker_id = NULL,
+               lease_expires_at = NULL
+           WHERE task_id = ? AND state = 'running' AND worker_id = ?`,
+        )
+        .run(state, nowIso, summary, taskId, workerId);
+      if (result.changes !== 1) {
+        throw new Error(`Heavy task claim lost for ${taskId}`);
+      }
+      const updated: HeavyTaskRow = {
+        ...row,
+        state,
+        completed_at: nowIso,
+        outcome_summary: summary,
+        worker_id: null,
+        lease_expires_at: null,
+      };
+      return this.toHeavyTask(updated);
+    });
+    return finish.immediate();
+  }
+
+  retryHeavyTask(taskId: string, workerId: string, outcomeSummary: string | null): HeavyTask {
+    const summary = boundedOutcomeSummary(outcomeSummary);
+    const retry = this.db.transaction((): HeavyTask => {
+      const row = this.db.prepare('SELECT * FROM heavy_tasks WHERE task_id = ?').get(taskId) as
+        HeavyTaskRow | undefined;
+      if (!row) throw new Error(`Heavy task not found: ${taskId}`);
+      assertHeavyTaskTransition(row.state, 'queued');
+      if (row.worker_id !== workerId) {
+        throw new Error(`Heavy task claim lost for ${taskId}`);
+      }
+      if (row.cancel_requested_at !== null) {
+        const now = new Date().toISOString();
+        const cancelSummary = 'Cancelled before retry.';
+        const cancelled = this.db
+          .prepare(
+            `UPDATE heavy_tasks
+             SET state = 'cancelled',
+                 completed_at = ?,
+                 outcome_summary = ?,
+                 worker_id = NULL,
+                 lease_expires_at = NULL
+             WHERE task_id = ? AND state = 'running' AND worker_id = ?`,
+          )
+          .run(now, cancelSummary, taskId, workerId);
+        if (cancelled.changes !== 1) {
+          throw new Error(`Heavy task claim lost for ${taskId}`);
+        }
+        return this.toHeavyTask({
+          ...row,
+          state: 'cancelled',
+          completed_at: now,
+          outcome_summary: cancelSummary,
+          worker_id: null,
+          lease_expires_at: null,
+        });
+      }
+      if (row.attempt >= row.max_attempts) {
+        throw new Error(`Heavy task retry limit reached for ${taskId}`);
+      }
+      const result = this.db
+        .prepare(
+          `UPDATE heavy_tasks
+           SET state = 'queued',
+               worker_id = NULL,
+               lease_expires_at = NULL,
+               completed_at = NULL,
+               outcome_summary = ?,
+               cancel_requested_at = NULL
+           WHERE task_id = ? AND state = 'running' AND worker_id = ?`,
+        )
+        .run(summary, taskId, workerId);
+      if (result.changes !== 1) {
+        throw new Error(`Heavy task claim lost for ${taskId}`);
+      }
+      const updated: HeavyTaskRow = {
+        ...row,
+        state: 'queued',
+        worker_id: null,
+        lease_expires_at: null,
+        completed_at: null,
+        outcome_summary: summary,
+        cancel_requested_at: null,
+      };
+      return this.toHeavyTask(updated);
+    });
+    return retry.immediate();
+  }
+
+  acquireCapacityLock(workerId: string, leaseExpiresAt: Date): boolean {
+    const result = this.db
+      .prepare('INSERT OR IGNORE INTO capacity_lock (id, worker_id, expires_at) VALUES (1, ?, ?)')
+      .run(workerId, leaseExpiresAt.toISOString());
+    return result.changes === 1;
+  }
+
+  releaseCapacityLock(workerId: string): void {
+    this.db.prepare('DELETE FROM capacity_lock WHERE id = 1 AND worker_id = ?').run(workerId);
   }
 
   updateHeavyTaskState(
@@ -470,30 +1009,53 @@ export class PlatformStore {
     state: HeavyTaskState,
     outcomeSummary: string | null = null,
   ): HeavyTask {
-    const row = this.db.prepare('SELECT * FROM heavy_tasks WHERE task_id = ?').get(taskId) as
-      HeavyTaskRow | undefined;
-    if (!row) throw new Error(`Heavy task not found: ${taskId}`);
-    const now = new Date().toISOString();
-    const startedAt = state === 'running' ? (row.started_at ?? now) : row.started_at;
-    const completedAt =
-      state === 'succeeded' || state === 'failed' || state === 'cancelled' ? now : row.completed_at;
-    this.db
-      .prepare(
-        `UPDATE heavy_tasks
-         SET state = ?, started_at = ?, completed_at = ?, outcome_summary = ?
-         WHERE task_id = ?`,
-      )
-      .run(state, startedAt, completedAt, outcomeSummary ?? row.outcome_summary, taskId);
-    return {
-      taskId: row.task_id,
-      taskType: row.task_type,
-      workspaceId: row.workspace_id,
-      state,
-      createdAt: row.created_at,
-      startedAt,
-      completedAt,
-      outcomeSummary: outcomeSummary ?? row.outcome_summary,
-    };
+    const update = this.db.transaction((): HeavyTask => {
+      const row = this.db.prepare('SELECT * FROM heavy_tasks WHERE task_id = ?').get(taskId) as
+        HeavyTaskRow | undefined;
+      if (!row) throw new Error(`Heavy task not found: ${taskId}`);
+      assertHeavyTaskTransition(row.state, state);
+      const now = new Date().toISOString();
+      const startedAt = state === 'running' ? (row.started_at ?? now) : row.started_at;
+      const completedAt = isTerminalHeavyTaskState(state) ? now : null;
+      const nextAttempt = state === 'running' ? row.attempt + 1 : row.attempt;
+      const nextOutcome = boundedOutcomeSummary(outcomeSummary) ?? row.outcome_summary;
+      const workerId = state === 'running' ? row.worker_id : null;
+      const leaseExpiresAt = state === 'running' ? row.lease_expires_at : null;
+      this.db
+        .prepare(
+          `UPDATE heavy_tasks
+           SET state = ?,
+               started_at = ?,
+               completed_at = ?,
+               outcome_summary = ?,
+               attempt = ?,
+               worker_id = ?,
+               lease_expires_at = ?
+           WHERE task_id = ?`,
+        )
+        .run(
+          state,
+          startedAt,
+          completedAt,
+          nextOutcome,
+          nextAttempt,
+          workerId,
+          leaseExpiresAt,
+          taskId,
+        );
+      const updated: HeavyTaskRow = {
+        ...row,
+        state,
+        started_at: startedAt,
+        completed_at: completedAt,
+        outcome_summary: nextOutcome,
+        attempt: nextAttempt,
+        worker_id: workerId,
+        lease_expires_at: leaseExpiresAt,
+      };
+      return this.toHeavyTask(updated);
+    });
+    return update.immediate();
   }
 
   createQuotaSnapshot(snapshot: QuotaSnapshot): void {
@@ -564,6 +1126,27 @@ export class PlatformStore {
       idleTimeoutSeconds: row.idle_timeout_seconds,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+    };
+  }
+
+  private toHeavyTask(row: HeavyTaskRow): HeavyTask {
+    return {
+      taskId: row.task_id,
+      taskType: row.task_type,
+      workspaceId: row.workspace_id,
+      state: row.state,
+      createdAt: row.created_at,
+      startedAt: row.started_at,
+      completedAt: row.completed_at,
+      outcomeSummary: row.outcome_summary,
+      attempt: row.attempt,
+      maxAttempts: row.max_attempts,
+      idempotencyKey: row.idempotency_key,
+      workerId: row.worker_id,
+      leaseExpiresAt: row.lease_expires_at,
+      cancelRequestedAt: row.cancel_requested_at,
+      timeoutMs: row.timeout_ms,
+      idempotent: row.idempotent === 1,
     };
   }
 }

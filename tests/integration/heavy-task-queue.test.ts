@@ -1088,4 +1088,150 @@ describe('durable heavy-task queue', () => {
     await closeQueue(queueA);
     await closeQueue(queueB);
   });
+
+  it('allows only one worker to hold the global capacity lock at a time', async () => {
+    const dbPath = createTempDbPath();
+    const storeA = openStore(dbPath);
+    const storeB = openStore(dbPath);
+    const future = new Date(Date.now() + 60000);
+
+    const acquiredA = storeA.acquireCapacityLock('worker-a', future);
+    const acquiredB = storeB.acquireCapacityLock('worker-b', future);
+
+    expect(acquiredA !== acquiredB).toBe(true);
+
+    const holder = acquiredA ? storeA : storeB;
+    const holderId = acquiredA ? 'worker-a' : 'worker-b';
+    const nonHolder = acquiredA ? storeB : storeA;
+
+    // Non-holder cannot acquire while the lock is held
+    expect(nonHolder.acquireCapacityLock('worker-c', future)).toBe(false);
+
+    // Holder releases
+    holder.releaseCapacityLock(holderId);
+
+    // After release, non-holder can acquire
+    expect(nonHolder.acquireCapacityLock('worker-c', future)).toBe(true);
+
+    closeStore(storeA);
+    closeStore(storeB);
+  });
+
+  it('fences stale worker completion after lease loss across queue instances', async () => {
+    const dbPath = createTempDbPath();
+    const storeA = openStore(dbPath);
+    const storeB = openStore(dbPath);
+    const releaseA = deferred();
+    const buildExecutorA = {
+      idempotent: true,
+      execute: async (): Promise<string> => {
+        return releaseA.promise.then(() => 'stale-success');
+      },
+    };
+    const queueA = openQueue({
+      store: storeA,
+      workerId: 'stale-worker',
+      pollIntervalMs: 5,
+      leaseDurationMs: 100,
+      executors: { build: buildExecutorA },
+    });
+    const queueB = openQueue({
+      store: storeB,
+      workerId: 'fencing-worker',
+      pollIntervalMs: 5,
+      leaseDurationMs: 1000,
+      executors: { build: { execute: async () => 'b-succeeded' } },
+    });
+
+    queueA.start();
+    queueB.start();
+
+    const taskA = queueA.enqueue({
+      taskType: 'build',
+      workspaceId: 'ws_fence',
+      idempotencyKey: 'fence-a',
+    }).task;
+
+    await waitFor(() => storeA.getHeavyTask(taskA.taskId)?.state === 'running');
+
+    // Wait past lease expiry, then trigger recovery as another worker's drain would
+    await new Promise((r) => setTimeout(r, 200));
+    storeA.recoverExpiredHeavyTasks(new Date(Date.now() + 60000));
+
+    // Task is recovered as failed, but the stale executor still holds the capacity lock
+    expect(storeA.getHeavyTask(taskA.taskId)?.state).toBe('failed');
+
+    // B's task stays queued – lock still held by the pending stale executor
+    const taskB = queueB.enqueue({
+      taskType: 'build',
+      workspaceId: 'ws_fence',
+      idempotencyKey: 'fence-b',
+    }).task;
+    expect(storeB.getHeavyTask(taskB.taskId)?.state).toBe('queued');
+
+    // Resolve the stale executor – its completion must be fenced (claim lost)
+    releaseA.resolve();
+    await waitFor(() => storeA.getHeavyTask(taskA.taskId)?.state === 'failed');
+    expect(storeA.getHeavyTask(taskA.taskId)?.outcomeSummary).not.toContain('stale-success');
+
+    // Once the stale executor settles and releases the lock, B can run
+    const waitB = queueB.waitForTask(taskB.taskId);
+    await new Promise((r) => setTimeout(r, 200));
+    const doneB = await waitB;
+    expect(doneB.state).toBe('succeeded');
+
+    await closeQueue(queueA);
+    await closeQueue(queueB);
+  });
+
+  it('retains capacity through cancellation until the executor settles', async () => {
+    const store = openStore();
+    const release = deferred();
+    const started = deferred();
+    let active = 0;
+    let maxActive = 0;
+
+    const queue = openQueue({
+      store,
+      workerId: 'cancel-retain-worker',
+      pollIntervalMs: 5,
+      leaseDurationMs: 1000,
+    });
+
+    queue.start();
+    const task = queue.enqueue(
+      {
+        taskType: 'build',
+        workspaceId: 'ws_cancel_retain',
+      },
+      () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        started.resolve();
+        return release.promise
+          .then(() => 'settled')
+          .finally(() => {
+            active -= 1;
+          });
+      },
+    ).task;
+
+    await started.promise;
+    expect(store.getHeavyTask(task.taskId)?.state).toBe('running');
+
+    // Cancellation is a request only – the executor is still running
+    queue.cancel(task.taskId);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(store.getHeavyTask(task.taskId)?.state).toBe('running');
+    expect(active).toBe(1);
+    expect(maxActive).toBe(1);
+
+    // Only once the executor settles is capacity released
+    release.resolve();
+    const done = await queue.waitForTask(task.taskId);
+    expect(done.state).toBe('cancelled');
+    expect(active).toBe(0);
+
+    await closeQueue(queue);
+  });
 });

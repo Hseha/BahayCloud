@@ -283,12 +283,40 @@ export class PlatformStore {
       `);
       this.db.exec(
         `CREATE TABLE IF NOT EXISTS capacity_lock (
-          worker_id TEXT PRIMARY KEY,
-          expires_at TEXT
+          id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+          worker_id TEXT NOT NULL,
+          expires_at TEXT NOT NULL
         )`,
       );
+      this.migrateCapacityLockSchema();
     });
     migrate.immediate();
+  }
+
+  private migrateCapacityLockSchema(): void {
+    const tableInfo = this.db.prepare('PRAGMA table_info(capacity_lock)').all() as Array<{
+      name: string;
+    }>;
+    if (tableInfo.length === 0) return;
+    const hasId = tableInfo.some((column) => column.name === 'id');
+    const hasWorkerId = tableInfo.some((column) => column.name === 'worker_id');
+    if (hasId && hasWorkerId) return;
+    const existing = this.db
+      .prepare('SELECT worker_id, expires_at FROM capacity_lock LIMIT 1')
+      .get() as { worker_id: string; expires_at: string } | undefined;
+    this.db.exec('DROP TABLE IF EXISTS capacity_lock');
+    this.db.exec(
+      `CREATE TABLE capacity_lock (
+        id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        worker_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      )`,
+    );
+    if (existing) {
+      this.db
+        .prepare('INSERT INTO capacity_lock (id, worker_id, expires_at) VALUES (1, ?, ?)')
+        .run(existing.worker_id, existing.expires_at);
+    }
   }
 
   close(): void {
@@ -966,20 +994,14 @@ export class PlatformStore {
   }
 
   acquireCapacityLock(workerId: string, leaseExpiresAt: Date): boolean {
-    const lock = this.db.prepare('SELECT * FROM capacity_lock LIMIT 1').get() as
-      | {
-          worker_id: string | null;
-        }
-      | undefined;
-    if (lock && lock.worker_id) return false;
     const result = this.db
-      .prepare('INSERT OR IGNORE INTO capacity_lock (worker_id, expires_at) VALUES (?, ?)')
+      .prepare('INSERT OR IGNORE INTO capacity_lock (id, worker_id, expires_at) VALUES (1, ?, ?)')
       .run(workerId, leaseExpiresAt.toISOString());
     return result.changes === 1;
   }
 
   releaseCapacityLock(workerId: string): void {
-    this.db.prepare('DELETE FROM capacity_lock WHERE worker_id = ?').run(workerId);
+    this.db.prepare('DELETE FROM capacity_lock WHERE id = 1 AND worker_id = ?').run(workerId);
   }
 
   updateHeavyTaskState(

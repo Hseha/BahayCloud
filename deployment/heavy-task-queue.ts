@@ -385,7 +385,6 @@ export class HeavyTaskQueue {
         } catch (error) {
           stopHeartbeat();
           this.reportError(error);
-          this.store.releaseCapacityLock(this.workerId ?? '');
           const leaseError = new HeavyTaskLeaseLostError('Heavy task lease renewal failed.');
           if (!controller.signal.aborted) {
             controller.abort(leaseError);

@@ -10,7 +10,7 @@ BahayCloud's behavioral contracts are language-neutral (FR-001), but the team ne
 
 ## Decision
 
-- **Language/runtime**: TypeScript on Node.js 22 LTS.
+- **Language/runtime**: TypeScript on Node.js 22 LTS for the control-plane host runtime and student build images; the host must satisfy `package.json` `engines.node` (`>=22`).
 - **Control-plane API**: Fastify.
 - **Validation**: Zod plus AJV against the JSON Schemas in `specs/001-bahaycloud-core-architecture/contracts/`.
 - **Platform database**: SQLite in WAL mode for metadata, pre-flight audit outcomes, deployment state, and the heavy-task queue.
@@ -34,4 +34,4 @@ TypeScript gives one language across API, contract validation, and UI, and maps 
 
 - The TypeScript build, test, and lint toolchain becomes the repository's default.
 - Behavioral contracts remain authoritative and language-neutral; replacing this stack does not change `spec.md`.
-- Student build images remain Node 22 LTS per `plan.md`; student applications may use any language or runtime that conforms to the deployment contracts.
+- The target host must run Node 22 LTS or newer for the control plane, and student build images remain Node 22 LTS per `plan.md`; student applications may use any language or runtime that conforms to the deployment contracts.

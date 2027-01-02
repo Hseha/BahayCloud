@@ -177,7 +177,7 @@ These requirements close gaps between the original behavioral specification and 
 - **FR-042**: The platform MUST support deployment rollback, redeploy, cleanup of failed provisioning, and health/readiness gating.
 - **FR-043**: The platform MUST persist heavy-task queue state across restarts and enforce task timeouts, cancellation, and bounded retries.
 - **FR-044**: The platform MUST collect telemetry with explicit units, sampling, retention, and live/stale/unavailable state, and MUST audit administrator actions.
-- **FR-045**: The platform MUST back up workspace data and databases and MUST provide a tested restore path.
+- **FR-045**: The platform MUST back up workspace data and databases nightly, meet a 24-hour RPO and approximately 1-hour RTO with configurable retention, and MUST provide a tested restore path.
 - **FR-046**: The platform MUST apply RA 10173 controls for consent, retention, breach response, and data-subject requests.
 - **FR-047**: The platform MUST define acceptable-use, abuse-response, takedown, and workspace decommissioning behavior.
 - **FR-048**: The platform MUST provide automated validation for pre-flight coverage, cross-tenant denial, resource limits, admission control, queue serialization, backup and restore, and low-spec responsiveness.
@@ -187,7 +187,7 @@ These requirements close gaps between the original behavioral specification and 
 - **FR-052**: The platform MUST receive signed GitHub webhooks for push, installation, and installation-repository events, MUST verify HMAC SHA-256 in constant time, MUST bound request size, and MUST deduplicate by delivery ID.
 - **FR-053**: The tenant database MUST run as a containerized MariaDB instance on a dedicated private network, MUST not publish a host port, MUST provide one database and one user per workspace, and MUST NOT grant cross-database access.
 - **FR-054**: The platform MUST enforce the 20 GB workspace ceiling through ext4 project quotas on `/mnt/cloud_storage/projects`, with project IDs and quota accounting that survive restarts.
-- **FR-055**: The host MUST provide rootless Podman with lingering, an inbound nftables firewall, Caddy, restic, quota tooling, and current security patches before the platform is considered deployable.
+- **FR-055**: The host MUST provide rootless Podman with lingering, a verified inbound host firewall (nftables rules or UFW with the nftables backend), Caddy, restic, quota tooling, Node.js 22 LTS or newer for the control-plane runtime, and current security patches before the platform is considered deployable.
 - **FR-056**: The portal MUST send HSTS, a nonce- or hash-based CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, `frame-ancestors 'none'`, and `X-XSS-Protection: 0`; session cookies MUST be `Secure`, `HttpOnly`, `SameSite=Lax`, and uniquely named.
 - **FR-057**: The platform MUST store secrets with `0600` permissions and MUST include them only in encrypted backups; full-disk encryption is deferred and MUST be documented as a residual risk.
 - **FR-058**: FileBrowser MUST be stopped for the demo or restricted to `/mnt/cloud_storage/shared` with no access to tenant project directories, and MUST remain tailnet-only.

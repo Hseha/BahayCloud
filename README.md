@@ -4,7 +4,7 @@ A self-hosted, multi-tenant student Platform-as-a-Service (PaaS) engine built fo
 
 BahayCloud gives students a Git-to-live-URL deployment flow on their own hardware, while protecting the host and every tenant through pre-flight safety checks, isolated workspaces, serialized heavy-task execution, privacy-separated administration, and storage governance.
 
-> **Status:** Architecture and specification are complete, and the implementation is underway. The pre-flight MVP and workspace-foundation slice are implemented and tested (Fastify control-plane API, React console, SQLite WAL persistence, local account/session authentication with `student`/`admin` roles and tenant ownership enforcement, workspace limit validation/enforcement plans, storage-quota deployment gating, and the private-network boundary model). Container/cgroup runtime enforcement, real Podman network isolation, host provisioning, and remaining portal/queue features are not yet applied or verified on the target host. See [Workspace Foundation](docs/architecture/workspace-foundation.md) for scope and explicit limitations.
+> **Status:** Architecture and specification are complete, and the implementation is underway. The pre-flight MVP and workspace-foundation slice are implemented and tested (Fastify control-plane API, React console, SQLite WAL persistence, local account/session authentication with `student`/`admin` roles and tenant ownership enforcement, workspace limit validation/enforcement plans, storage-quota deployment gating, and the private-network boundary model). Container/cgroup runtime enforcement, real Podman network isolation, host provisioning, and remaining portal/queue features are not yet applied or verified on the target host. Direct target-host verification on 2027-01-02 confirmed the host is reachable and matches the hardware baseline but is **not yet ready** for deployment; see the [Host Readiness Audit](docs/deployment/host-readiness-audit.md) and [Workspace Foundation](docs/architecture/workspace-foundation.md) for scope and explicit limitations.
 
 ## Overview
 
@@ -147,7 +147,7 @@ Pre-flight failures link to structured findings; build and provisioning failures
 │   └── README.md                          # Documentation index and contributing guidance
 ├── specs/
 │   └── 001-bahaycloud-core-architecture/
-│       ├── spec.md                        # Behavioral specification (62 FRs, 22 success criteria)
+│       ├── spec.md                        # Behavioral specification (64 FRs, 23 success criteria)
 │       ├── plan.md                        # Implementation plan and reference decisions
 │       ├── design.md                      # Core design and component boundaries
 │       ├── data-model.md                  # Key entities and relationships

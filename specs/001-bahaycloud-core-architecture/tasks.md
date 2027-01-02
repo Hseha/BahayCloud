@@ -186,13 +186,13 @@
 
 **Purpose**: Implement the approved demo topology and host-readiness decisions for FR-049 through FR-062 on `nyx@100.84.115.25`.
 
-- [ ] T086 Install rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, `aardvark-dns`, and Caddy; enable user lingering for `nyx`; verify rootless cgroup limits, private networks, and container isolation with a smoke test (FR-055)
-- [ ] T087 Enable ext4 `prjquota` on `/mnt/cloud_storage`, update `/etc/fstab`, remount or reboot, install `e2fsprogs`/`quota`, and verify per-project quotas with `repquota` (FR-054)
-- [ ] T088 Add an nftables firewall allowing SSH only from LAN/Tailscale, Funnel outbound only, and tailnet-only access to `10000`/`10001`; remove open host port exposure (FR-055)
+- [ ] T086 Confirm the scoped sudo or manual host-operations procedure, install rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, `aardvark-dns`, and Caddy; enable user lingering for `nyx`; verify rootless cgroup limits, private networks, and container isolation with a smoke test (FR-055)
+- [ ] T087 Enable ext4 `prjquota` on `/mnt/cloud_storage`, update `/etc/fstab`, remount or reboot, ensure `e2fsprogs` and install `quota`, create `/mnt/cloud_storage/projects` and `/mnt/cloud_storage/shared`, and verify per-project quotas with `repquota` (FR-054, FR-058)
+- [ ] T088 Verify and harden the active UFW firewall or install an explicit nftables ruleset allowing SSH only from LAN/Tailscale, Funnel outbound only, and tailnet-only access to `10000`/`10001`; remove open host port exposure and verify live rules from root (FR-055)
 - [ ] T089 Disable host MariaDB, remove the conflicting bind-address configuration, deploy the rootless MariaDB container on `bahay-db` with a 384 MB limit and tuned buffer pool/connections/log/table cache, and verify per-project database/user isolation (FR-040, FR-053)
-- [ ] T090 Stop FileBrowser during the demo or restrict its root to `/mnt/cloud_storage/shared` with no access to `/mnt/cloud_storage/projects`; keep it tailnet-only on `10000` (FR-058)
-- [ ] T091 Fix PHP FPM/nginx upload limits, secure session cookies, OPcache/JIT, and `pm.max_children`; cap systemd journal at 200 MB; upgrade Tailscale, nginx security update, and Node build images to Node 22 LTS (FR-062)
-- [ ] T092 Install restic, create encrypted backup schedule for nightly database dumps and workspace snapshots, and run a restore drill (FR-045, FR-057)
+- [ ] T090 Stop FileBrowser during the demo or migrate legacy files and restrict its root to `/mnt/cloud_storage/shared` with no access to `/mnt/cloud_storage/projects`; keep it tailnet-only on `10000` (FR-058)
+- [ ] T091 Fix PHP FPM/nginx upload limits, secure session cookies, OPcache/JIT, and `pm.max_children`; cap systemd journal at 200 MB; verify nginx `deb13u12` remains current; upgrade Tailscale, host control-plane runtime to Node 22 LTS or newer, and build images to Node 22 LTS (FR-055, FR-062)
+- [ ] T092 Install restic, create encrypted backup schedule for nightly database dumps and workspace snapshots, and run a restore drill within the 1-hour RTO and 24-hour RPO (FR-045, FR-057)
 - [ ] T093 Implement the public portal at `/bahaycloud/` with invite-only accounts, server-side sessions, GitHub App connection, no personal access tokens, and short-lived installation tokens (FR-049, FR-050)
 - [ ] T094 Implement repository/branch/root-directory selection, commit SHA pinning, `bahaycloud.yaml` detection, Dockerfile-first/buildpack fallback, and signed GitHub webhook handling with HMAC constant-time verification, body bounds, and delivery-ID deduplication (FR-051, FR-052)
 - [ ] T095 Configure Caddy dynamic routing: omnivote `/`, portal `/bahaycloud/`, classmate `/classmate/`, `8443` root fallback, FileBrowser `10000` tailnet-only, administration `10001` tailnet-only; reject route conflicts deterministically (FR-059)

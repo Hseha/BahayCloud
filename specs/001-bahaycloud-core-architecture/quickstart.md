@@ -6,9 +6,9 @@
 - The validation host matches or is representative of 2 CPU cores and approximately 3.7 GB RAM.
 - Test workspaces can be created and isolated from one another.
 - A test route can be assigned for dynamic application routing.
-- The target host (`nyx@100.84.115.25`) has rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, `aardvark-dns`, and Caddy installed, with user lingering enabled.
+- The target host (`nyx@100.84.115.25`) has rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, `aardvark-dns`, Caddy, restic, quota tooling, and Node.js 22 LTS or newer for the control-plane runtime installed, with user lingering enabled.
 - A rootless MariaDB container runs on the `bahay-db` network with one test database and user, no published host port, and Tailscale Serve/Funnel is available for route validation.
-- ext4 project quotas are enabled on `/mnt/cloud_storage`, an nftables firewall restricts SSH and admin routes, and a scoped sudo policy or documented manual step exists for host-level install and quota operations.
+- ext4 project quotas are enabled on `/mnt/cloud_storage` with separate `/mnt/cloud_storage/projects` and `/mnt/cloud_storage/shared` directories; a verified UFW or nftables firewall restricts SSH and admin routes; and a verified scoped sudo policy or documented manual host-operations procedure exists for host-level install and quota operations.
 
 ## 1. Validate the pre-flight gate
 
@@ -125,7 +125,7 @@ Run a backup, then restore a workspace and its database into a clean state.
 
 **Expected**:
 - The restored workspace and database match the backup.
-- Restore completes within the documented RTO.
+- Restore completes within the 1-hour RTO; the backup schedule meets a 24-hour RPO.
 - Retention does not delete the only copy.
 
 ## 13. Validate GitHub-connected deployment journey
@@ -144,10 +144,10 @@ Sign in to the public portal at `/bahaycloud/`, connect a GitHub App installatio
 Run the host readiness audit on `nyx@100.84.115.25`.
 
 **Expected**:
-- Rootless Podman, lingering, Caddy, restic, quota tooling, and nftables are installed/configured.
-- ext4 `prjquota` is active on `/mnt/cloud_storage`; `repquota` shows project quotas.
+- Rootless Podman, lingering, Caddy, restic, quota tooling, Node.js 22 LTS or newer, and a verified UFW/nftables firewall are installed/configured.
+- ext4 `prjquota` is active on `/mnt/cloud_storage`; `/mnt/cloud_storage/projects` and `/mnt/cloud_storage/shared` are separate; `repquota` shows project quotas.
 - FileBrowser is stopped or restricted to `/mnt/cloud_storage/shared` and cannot read `/mnt/cloud_storage/projects`.
-- SSH is LAN/Tailscale only; `10000`/`10001` are tailnet-only.
+- SSH is LAN/Tailscale only; `10000`/`10001` are tailnet-only; the live firewall ruleset has been verified from root.
 - Portal responses include required security headers; cookies are `Secure`, `HttpOnly`, `SameSite=Lax`.
 
 ## 15. Validate performance, backup, and two-project cap
@@ -155,6 +155,6 @@ Run the host readiness audit on `nyx@100.84.115.25`.
 **Expected**:
 - Journal usage is capped at 200 MB; telemetry samples at 15 seconds or slower.
 - Builds serialize at 768 MB and 1 CPU for at most 30 minutes; PHP OPcache and Laravel production caches are enabled.
-- Nightly database dumps and workspace snapshots run with restic; restore drill completes within the documented RTO.
+- Nightly database dumps and workspace snapshots run with restic; restore drill completes within the 1-hour RTO and the schedule meets a 24-hour RPO.
 - Attempting a third active project is refused before provisioning.
 - Restored workspace and database match the backup.

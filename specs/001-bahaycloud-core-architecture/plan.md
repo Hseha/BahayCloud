@@ -56,13 +56,13 @@ BahayCloud will provide a self-hosted, multi-tenant PaaS control plane that prev
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-The repository constitution contains unresolved template placeholders and defines no enforceable project rules. This plan applies the feature specification as its gate:
+The repository constitution defines enforceable project rules. This plan complies with its core principles:
 
-- PASS: language and framework neutrality
-- PASS: pre-flight before build or provisioning
-- PASS: tenant runtime, network, storage, and privacy isolation
-- PASS: serialized heavy-task execution
-- PASS: 20 GB quota and demonstration-only monetization
+- PASS: pre-flight safety gate (Principle I)
+- PASS: tenant isolation and low-spec host protection (Principle II)
+- PASS: privacy-separated administration (Principle III)
+- PASS: open, language-neutral contracts (Principle IV)
+- PASS: demonstrable, tested behavior and host readiness (Principle V)
 
 ## Project Structure
 
@@ -316,55 +316,63 @@ The interface should follow a clean, information-dense PaaS dashboard pattern in
 
 ## Target Host Verification
 
-Verified on 2026-12-03 against `nyx@100.84.115.25` (Tailscale node `debian`):
+Verified on 2027-01-02 against `nyx@100.84.115.25` (Tailscale node `debian`) via direct Tailscale/SSH checks:
 
 | Check | Result |
 |---|---|
-| OS | Debian 13 (trixie), kernel 6.12.118, headless |
+| OS | Debian 13 (trixie), kernel `6.12.122+deb13-amd64`, headless |
 | CPU | Intel Celeron 1037U, 2 cores / 2 threads @ 1.80 GHz |
-| Memory | 3.7 GiB total, ~414 MiB idle with FileBrowser stopped (~578 MiB with it running), 3.9 GiB swap |
-| Disk | `/` 454 G (424 G free); `/mnt/cloud_storage` 458 G (411 G free); both disks rotational (`ROTA=1`) |
-| cgroup v2 | `cpuset cpu io memory hugetlb pids rdma misc`; subtree delegates `cpu memory pids`, not `io` |
+| Memory | 3.7 GiB total; ~549 MiB used at verification (FileBrowser active); 3.9 GiB swap |
+| Disk | `/` 454 G (423 G free); `/mnt/cloud_storage` 458 G (411 G free); both disks rotational (`ROTA=1`) |
+| cgroup v2 | `cpuset cpu io memory hugetlb pids rdma misc`; user slice delegates `cpu memory pids`, not `io` |
 | User namespaces | `max_user_namespaces=14991`, `unprivileged_userns_clone=1` |
 | subuid/subgid | `nyx:100000:65536` present |
 | Linger | `Linger=no` for `nyx` |
 | AppArmor | enabled |
-| Container runtime | none installed; `podman`, `uidmap`, `fuse-overlayfs`, `slirp4netns`, and `passt` missing |
-| Reverse proxy | nginx 1.26.3 installed but disabled; security update `deb13u12` pending; Caddy missing; old vhosts conflict on `443` |
-| Database | MariaDB 11.8.9 installed but disabled; `bind-address` conflict (`0.0.0.0` vs `127.0.0.1`) |
-| Quotas | `/mnt/cloud_storage` has no `prjquota`; `e2fsprogs`, `tune2fs`, and `quota` missing |
-| Logs | journal usage 921 MB |
-| Firewall | `ufw` missing; `fail2ban` active; no verified inbound ruleset |
+| Container runtime | none installed; `podman`, `uidmap`/`newuidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, and `aardvark-dns` missing |
+| Reverse proxy | nginx `1.26.3-3+deb13u12` installed, inactive/disabled; old vhost symlinks remain in `/etc/nginx/sites-enabled`; Caddy missing |
+| Database | MariaDB 11.8.9 installed, inactive/disabled; bind-address conflict remains (`50-server.cnf` `0.0.0.0` vs `99-omnivote-hardening.cnf` `127.0.0.1`) |
+| Quotas | `/mnt/cloud_storage` has no active `prjquota` and `/etc/fstab` lacks it; `e2fsprogs`/`tune2fs` installed; `quota`/`repquota` missing |
+| Storage layout | `/mnt/cloud_storage/projects` and `/mnt/cloud_storage/shared` absent; legacy files remain at `/mnt/cloud_storage` root |
+| Logs | journal usage 109.1 MB; no `SystemMaxUse` cap configured |
+| Firewall | `ufw` installed, active/enabled; `nftables` installed, service inactive/disabled, `/etc/nftables.conf` default empty chains; live UFW rules unverified without root; `fail2ban` active |
 | SSH | password auth off, root login off, `MaxAuthTries 3`, `ListenAddress 0.0.0.0:22` |
-| Updates | Tailscale 1.104.7 (1.106.3 available); Node 20.19.2 EOL; nginx security update pending |
-| PHP | 8.4.28 FPM; upload 2M/post 8M vs nginx 25M; cookie flags empty; OPcache JIT off; `pm.max_children=5` |
-| FileBrowser | v2.0.2, ~176 MB, group `cloud_storage`, `10000` -> `8082` |
-| Existing services | omnivote maintenance on `8080`/`8081`; Funnel `443`/`8443`; Serve `10000` |
+| Updates | Tailscale 1.104.7 (1.106.3 available); Node 20.19.2 EOL; nginx security update `deb13u12` applied |
+| PHP | PHP 8.4.29; FPM inactive/disabled; upload 2M/post 8M; cookie flags empty; OPcache JIT off; `pm.max_children=5` |
+| FileBrowser | v2.0.2 active/enabled, ~105 MiB RSS; `cloud_storage` group; `10000` -> `8082`; service grants write access to `/mnt/cloud_storage`; root config unreadable by `nyx` |
+| Existing services | omnivote maintenance on `8080`/`8081`; Funnel `443`/`8443`; Serve `10000`; no `10001` listener/route |
+| Routes | `/` and `/bahaycloud/` -> HTTP 503 OmniVote maintenance; `8443` timed out; `10000` -> HTTP 200 FileBrowser; `10001` timed out |
+| Project deployment | No BahayCloud files or systemd units found under `/home/nyx`, `/srv`, `/opt`, or `/var/www`; not deployed |
+| Privileged access | `nyx` is in `sudo`, but `sudo -n` requires a password; no scoped passwordless policy verified |
 | Kernel tuning | `vm.swappiness=60`; overcommit `0`; `ip_forward=0` |
 
-**Readiness verdict**: the host is not ready for safe hosting of this plan until the P0 blockers below are closed.
+During verification, `apt.systemd.daily` was running `apt-get -qq -y -d dist-upgrade` (download-only); recheck package state after it finishes.
+
+**Readiness verdict**: the host is reachable and matches the 2-core / ~3.7 GB hardware baseline, but is not ready for safe hosting of this plan until the P0 blockers below are closed.
 
 ### Host Readiness and Pre-Approval Blockers
 
-1. Install and verify rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, and `aardvark-dns`; enable `loginctl enable-linger nyx`.
-2. Enable ext4 `prjquota` on `/mnt/cloud_storage`, update `/etc/fstab`, remount or reboot, and verify with `repquota`; install `e2fsprogs` and `quota`.
-3. Add an nftables firewall; allow SSH only from the LAN and Tailscale, allow Funnel outbound, and keep `10000`/`10001` tailnet-only.
-4. Replace host MariaDB with the rootless MariaDB container on `bahay-db`; disable the host service and remove the conflicting bind-address configuration.
-5. Stop FileBrowser during the demo; if retained, restrict its root to `/mnt/cloud_storage/shared` and remove its access to `/mnt/cloud_storage/projects`.
+1. Install and verify rootless Podman, `uidmap`, `fuse-overlayfs`, `slirp4netns`, `passt`, `netavark`, and `aardvark-dns`; enable `loginctl enable-linger nyx`; verify rootless cgroup limits and private networks.
+2. Enable ext4 `prjquota` on `/mnt/cloud_storage`, update `/etc/fstab`, remount or reboot, ensure `e2fsprogs` and install `quota`, create `/mnt/cloud_storage/projects` and `/mnt/cloud_storage/shared`, and verify per-project quotas with `repquota`.
+3. Verify and harden the active UFW firewall or install an explicit nftables ruleset; allow SSH only from the LAN and Tailscale, allow Funnel outbound, keep `10000`/`10001` tailnet-only, remove open host-port exposure, and verify the live ruleset from root.
+4. Replace host MariaDB with the rootless MariaDB container on `bahay-db`; keep the host service disabled and remove the conflicting bind-address configuration.
+5. Stop FileBrowser during the demo; if retained, migrate/isolate legacy files, restrict its root to `/mnt/cloud_storage/shared`, remove access to `/mnt/cloud_storage/projects`, and keep it tailnet-only on `10000`.
 6. Fix PHP FPM/nginx upload limits, secure session cookies, OPcache/JIT, and `pm.max_children`; expose the portal only through Caddy.
-7. Install Caddy, remove or disable all old nginx vhosts, upgrade nginx, and resolve the `443` conflict before Funnel cutover.
-8. Upgrade Tailscale, install restic, cap the systemd journal at 200 MB, and move Node build images to Node 22 LTS.
+7. Install Caddy, remove or disable all old nginx vhosts, verify the nginx `deb13u12` update remains current, and resolve the `443` conflict before Funnel cutover.
+8. Upgrade Tailscale, install restic, cap the systemd journal at 200 MB, upgrade the host control-plane runtime to Node 22 LTS or newer, and set build images to Node 22 LTS.
 9. Install APK signing/scanning tools (`apksigner`, malware scanner or documented manual approval) before accepting mobile artifacts.
+10. Establish and document a scoped sudo policy or manual host-operations procedure; passwordless sudo is not currently available for root-only verification and quota work.
 
 ### Up-to-Date Baseline
 
-- Debian 13 packages refreshed; nginx security update `deb13u12` applied.
+- Debian 13 packages refreshed; nginx security update `deb13u12` applied and current.
 - Tailscale upgraded to 1.106.3 or current stable.
-- Node 22 LTS for build images; Node 24 available for new projects.
+- Node 22 LTS or newer for the host control-plane runtime; Node 22 LTS for build images; Node 24 allowed for new projects.
 - MariaDB 11.8 container image pinned and refreshed with security updates.
-- Podman 5.x, Caddy, restic, and PHP 8.4 kept on current stable patch releases.
+- Podman 5.x, Caddy, restic, UFW/nftables, and PHP 8.4 kept on current stable patch releases.
+- `/mnt/cloud_storage/projects` and `/mnt/cloud_storage/shared` separated, with ext4 `prjquota` active.
 - Journal capped at 200 MB; telemetry sampled at 15 seconds or slower.
 
 ## Complexity Tracking
 
-No constitution violations are applicable because the constitution is unresolved template content. The reference implementation decisions above are justified by the verified host constraints and remain replaceable without changing the behavioral contracts.
+No constitution violations are required. The reference implementation decisions above comply with the constitution and remain justified by the verified host constraints without changing the behavioral contracts.

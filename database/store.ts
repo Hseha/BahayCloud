@@ -164,6 +164,33 @@ export interface HeavyTaskLeaseRenewal {
 
 const MAX_OUTCOME_SUMMARY_LENGTH = 2000;
 
+const LEGACY_HEAVY_TASK_COLUMNS = [
+  'task_id',
+  'task_type',
+  'workspace_id',
+  'state',
+  'created_at',
+  'started_at',
+  'completed_at',
+  'outcome_summary',
+] as const;
+
+const HEAVY_TASK_COLUMN_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
+  ['attempt', 'ALTER TABLE heavy_tasks ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0'],
+  ['max_attempts', 'ALTER TABLE heavy_tasks ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 1'],
+  ['idempotency_key', 'ALTER TABLE heavy_tasks ADD COLUMN idempotency_key TEXT'],
+  ['worker_id', 'ALTER TABLE heavy_tasks ADD COLUMN worker_id TEXT'],
+  ['lease_expires_at', 'ALTER TABLE heavy_tasks ADD COLUMN lease_expires_at TEXT'],
+  ['cancel_requested_at', 'ALTER TABLE heavy_tasks ADD COLUMN cancel_requested_at TEXT'],
+  ['timeout_ms', 'ALTER TABLE heavy_tasks ADD COLUMN timeout_ms INTEGER NOT NULL DEFAULT 60000'],
+  ['idempotent', 'ALTER TABLE heavy_tasks ADD COLUMN idempotent INTEGER NOT NULL DEFAULT 0'],
+];
+
+const REQUIRED_HEAVY_TASK_COLUMNS = [
+  ...LEGACY_HEAVY_TASK_COLUMNS,
+  ...HEAVY_TASK_COLUMN_MIGRATIONS.map(([name]) => name),
+] as const;
+
 function boundedOutcomeSummary(summary: string | null): string | null {
   if (summary === null) return null;
   return summary.slice(0, MAX_OUTCOME_SUMMARY_LENGTH);
@@ -196,46 +223,66 @@ export class PlatformStore {
 
   constructor(filename = ':memory:') {
     this.db = new Database(filename);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('foreign_keys = ON');
-    this.db.exec(SCHEMA_SQL);
-    this.ensureHeavyTaskSchema();
+    try {
+      this.db.pragma('journal_mode = WAL');
+      this.db.pragma('foreign_keys = ON');
+      this.db.exec(SCHEMA_SQL);
+      this.migrateHeavyTaskSchema();
+    } catch (error) {
+      try {
+        this.db.close();
+      } catch {
+        // Preserve the original initialization failure.
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to initialize platform database schema: ${message}`, {
+        cause: error,
+      });
+    }
   }
 
-  private ensureHeavyTaskSchema(): void {
-    const columns = this.db.prepare('PRAGMA table_info(heavy_tasks)').all() as Array<{
-      name: string;
-    }>;
-    const existing = new Set(columns.map((column) => column.name));
-    const migrations: Array<[string, string]> = [
-      ['attempt', 'ALTER TABLE heavy_tasks ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0'],
-      [
-        'max_attempts',
-        'ALTER TABLE heavy_tasks ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 1',
-      ],
-      ['idempotency_key', 'ALTER TABLE heavy_tasks ADD COLUMN idempotency_key TEXT'],
-      ['worker_id', 'ALTER TABLE heavy_tasks ADD COLUMN worker_id TEXT'],
-      ['lease_expires_at', 'ALTER TABLE heavy_tasks ADD COLUMN lease_expires_at TEXT'],
-      ['cancel_requested_at', 'ALTER TABLE heavy_tasks ADD COLUMN cancel_requested_at TEXT'],
-      [
-        'timeout_ms',
-        'ALTER TABLE heavy_tasks ADD COLUMN timeout_ms INTEGER NOT NULL DEFAULT 60000',
-      ],
-      ['idempotent', 'ALTER TABLE heavy_tasks ADD COLUMN idempotent INTEGER NOT NULL DEFAULT 0'],
-    ];
-    for (const [name, statement] of migrations) {
-      if (!existing.has(name)) {
-        this.db.exec(statement);
+  private migrateHeavyTaskSchema(): void {
+    const migrate = this.db.transaction((): void => {
+      const table = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'heavy_tasks'")
+        .get() as { name: string } | undefined;
+      if (!table) {
+        throw new Error('Required heavy_tasks table is missing after schema initialization');
       }
-    }
-    this.db.exec(`
-      CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_running_unique_idx
-        ON heavy_tasks(state) WHERE state = 'running';
-      CREATE INDEX IF NOT EXISTS heavy_tasks_queued_idx
-        ON heavy_tasks(state, created_at, task_id);
-      CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_idempotency_idx
-        ON heavy_tasks(idempotency_key) WHERE idempotency_key IS NOT NULL;
-    `);
+      const columns = this.db.prepare('PRAGMA table_info(heavy_tasks)').all() as Array<{
+        name: string;
+      }>;
+      const existing = new Set(columns.map((column) => column.name));
+      const missingLegacy = LEGACY_HEAVY_TASK_COLUMNS.filter((name) => !existing.has(name));
+      if (missingLegacy.length > 0) {
+        throw new Error(
+          `Unsupported heavy_tasks schema; missing legacy columns: ${missingLegacy.join(', ')}`,
+        );
+      }
+      for (const [name, statement] of HEAVY_TASK_COLUMN_MIGRATIONS) {
+        if (!existing.has(name)) {
+          this.db.exec(statement);
+          existing.add(name);
+        }
+      }
+      const missingAfterMigration = REQUIRED_HEAVY_TASK_COLUMNS.filter(
+        (name) => !existing.has(name),
+      );
+      if (missingAfterMigration.length > 0) {
+        throw new Error(
+          `Failed to migrate heavy_tasks schema; missing columns: ${missingAfterMigration.join(', ')}`,
+        );
+      }
+      this.db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_running_unique_idx
+          ON heavy_tasks(state) WHERE state = 'running';
+        CREATE INDEX IF NOT EXISTS heavy_tasks_queued_idx
+          ON heavy_tasks(state, created_at, task_id);
+        CREATE UNIQUE INDEX IF NOT EXISTS heavy_tasks_idempotency_idx
+          ON heavy_tasks(idempotency_key) WHERE idempotency_key IS NOT NULL;
+      `);
+    });
+    migrate.immediate();
   }
 
   close(): void {

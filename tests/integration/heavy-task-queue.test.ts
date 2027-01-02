@@ -381,6 +381,7 @@ describe('durable heavy-task queue', () => {
       queue.waitForTask(queued.taskId),
     ]);
     expect(runningDone.state).toBe('cancelled');
+    expect(runningDone.outcomeSummary).toMatch(/cancelled/i);
     expect(nextDone.state).toBe('succeeded');
     expect(nextDone.outcomeSummary).toBe('after-cancel');
     expect(queuedDone.state).toBe('cancelled');
@@ -388,28 +389,294 @@ describe('durable heavy-task queue', () => {
     await closeQueue(queue);
   });
 
-  it('times out a non-cooperative operation, marks it failed, and runs the next task', async () => {
+  it('holds capacity after timeout until a non-cooperative operation settles', async () => {
     const store = openStore();
-    const queue = openQueue({ store, pollIntervalMs: 5, leaseDurationMs: 1000 });
+    const errors: Error[] = [];
+    const queue = openQueue({
+      store,
+      pollIntervalMs: 5,
+      leaseDurationMs: 1000,
+      onError: (error) => errors.push(error),
+    });
+    const timeoutAborted = deferred();
+    const release = deferred();
+    let active = 0;
+    let maxActive = 0;
+    let nextStarted = false;
     queue.start();
     const hanging = queue.enqueue(
       { taskType: 'preflight', workspaceId: 'ws_timeout', timeoutMs: 25 },
-      () => new Promise<string>(() => {}),
+      ({ signal }) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        const markAborted = () => timeoutAborted.resolve();
+        if (signal.aborted) markAborted();
+        signal.addEventListener('abort', markAborted, { once: true });
+        return release.promise
+          .then(() => 'late-success')
+          .finally(() => {
+            active -= 1;
+          });
+      },
     ).task;
-    const next = queue.enqueue(
-      { taskType: 'preflight', workspaceId: 'ws_timeout' },
-      () => 'after-timeout',
-    ).task;
+    const next = queue.enqueue({ taskType: 'preflight', workspaceId: 'ws_timeout' }, async () => {
+      nextStarted = true;
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        return 'after-timeout';
+      } finally {
+        active -= 1;
+      }
+    }).task;
 
-    const [timedOut, succeeded] = await Promise.all([
-      queue.waitForTask(hanging.taskId),
-      queue.waitForTask(next.taskId),
-    ]);
+    await timeoutAborted.promise;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(store.getHeavyTask(hanging.taskId)?.state).toBe('running');
+    expect(store.getHeavyTask(next.taskId)?.state).toBe('queued');
+    expect(nextStarted).toBe(false);
+    expect(maxActive).toBe(1);
+    expect(errors.some((error) => /holding the capacity-one worker/i.test(error.message))).toBe(
+      true,
+    );
+
+    const waits = Promise.all([queue.waitForTask(hanging.taskId), queue.waitForTask(next.taskId)]);
+    release.resolve();
+    const [timedOut, succeeded] = await waits;
     expect(timedOut.state).toBe('failed');
     expect(timedOut.outcomeSummary).toMatch(/timed out/i);
+    expect(timedOut.outcomeSummary).not.toContain('late-success');
     expect(timedOut.workerId).toBeNull();
     expect(succeeded.state).toBe('succeeded');
     expect(succeeded.outcomeSummary).toBe('after-timeout');
+    expect(nextStarted).toBe(true);
+    expect(maxActive).toBe(1);
+    await closeQueue(queue);
+  });
+
+  it('holds capacity after cancellation until a non-cooperative operation settles', async () => {
+    const store = openStore();
+    const queue = openQueue({ store, pollIntervalMs: 5, leaseDurationMs: 1000 });
+    const started = deferred();
+    const release = deferred();
+    let signalAborted = false;
+    let active = 0;
+    let maxActive = 0;
+    let nextStarted = false;
+
+    queue.start();
+    const running = queue.enqueue(
+      { taskType: 'build', workspaceId: 'ws_cancel_noncoop' },
+      ({ signal }) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        started.resolve();
+        if (signal.aborted) {
+          signalAborted = true;
+        } else {
+          signal.addEventListener(
+            'abort',
+            () => {
+              signalAborted = true;
+            },
+            { once: true },
+          );
+        }
+        return release.promise
+          .then(() => 'late-success')
+          .finally(() => {
+            active -= 1;
+          });
+      },
+    ).task;
+    await started.promise;
+
+    const next = queue.enqueue(
+      { taskType: 'build', workspaceId: 'ws_cancel_noncoop' },
+      async () => {
+        nextStarted = true;
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        try {
+          return 'after-cancel';
+        } finally {
+          active -= 1;
+        }
+      },
+    ).task;
+
+    const cancelling = queue.cancel(running.taskId);
+    expect(cancelling.state).toBe('running');
+    expect(cancelling.cancelRequestedAt).not.toBeNull();
+    await waitFor(() => signalAborted);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(store.getHeavyTask(running.taskId)?.state).toBe('running');
+    expect(store.getHeavyTask(next.taskId)?.state).toBe('queued');
+    expect(nextStarted).toBe(false);
+    expect(maxActive).toBe(1);
+
+    const waits = Promise.all([queue.waitForTask(running.taskId), queue.waitForTask(next.taskId)]);
+    release.resolve();
+    const [cancelled, succeeded] = await waits;
+    expect(cancelled.state).toBe('cancelled');
+    expect(cancelled.outcomeSummary).toMatch(/cancelled/i);
+    expect(cancelled.outcomeSummary).not.toContain('late-success');
+    expect(cancelled.workerId).toBeNull();
+    expect(succeeded.state).toBe('succeeded');
+    expect(succeeded.outcomeSummary).toBe('after-cancel');
+    expect(nextStarted).toBe(true);
+    expect(maxActive).toBe(1);
+    await closeQueue(queue);
+  });
+
+  it('waits for an active executor to settle during shutdown before queued work can run', async () => {
+    const store = openStore();
+    const queue = openQueue({ store, pollIntervalMs: 5, leaseDurationMs: 1000 });
+    const started = deferred();
+    const release = deferred();
+    let active = 0;
+    let maxActive = 0;
+    let queuedStarted = false;
+
+    queue.start();
+    const activeTask = queue.enqueue({ taskType: 'build', workspaceId: 'ws_shutdown' }, () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      started.resolve();
+      return release.promise
+        .then(() => 'late-success')
+        .finally(() => {
+          active -= 1;
+        });
+    }).task;
+    await started.promise;
+    const queued = queue.enqueue({ taskType: 'build', workspaceId: 'ws_shutdown' }, async () => {
+      queuedStarted = true;
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        return 'should-not-run-on-stopped-queue';
+      } finally {
+        active -= 1;
+      }
+    }).task;
+
+    let stopSettled = false;
+    const stopPromise = queue.stop().then(() => {
+      stopSettled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(stopSettled).toBe(false);
+    expect(store.getHeavyTask(activeTask.taskId)?.state).toBe('running');
+    expect(store.getHeavyTask(queued.taskId)?.state).toBe('queued');
+    expect(queuedStarted).toBe(false);
+    expect(maxActive).toBe(1);
+
+    release.resolve();
+    await stopPromise;
+    expect(store.getHeavyTask(activeTask.taskId)?.state).toBe('failed');
+    expect(store.getHeavyTask(activeTask.taskId)?.outcomeSummary).toMatch(/queue stopped/i);
+    expect(store.getHeavyTask(queued.taskId)?.state).toBe('queued');
+    expect(queuedStarted).toBe(false);
+    expect(maxActive).toBe(1);
+    await closeQueue(queue);
+
+    const queueAfterShutdown = openQueue({
+      store,
+      pollIntervalMs: 5,
+      leaseDurationMs: 1000,
+      executors: {
+        build: {
+          execute: () => {
+            queuedStarted = true;
+            return 'after-shutdown';
+          },
+        },
+      },
+    });
+    queueAfterShutdown.start();
+    const completed = await queueAfterShutdown.waitForTask(queued.taskId);
+    expect(completed.state).toBe('succeeded');
+    expect(completed.outcomeSummary).toBe('after-shutdown');
+    expect(queuedStarted).toBe(true);
+    expect(maxActive).toBe(1);
+    await closeQueue(queueAfterShutdown);
+  });
+
+  it('holds capacity and fences stale results after lease loss', async () => {
+    const store = openStore();
+    const errors: Error[] = [];
+    const queue = openQueue({
+      store,
+      workerId: 'stale_worker',
+      pollIntervalMs: 5,
+      leaseDurationMs: 30,
+      onError: (error) => errors.push(error),
+    });
+    const started = deferred();
+    const release = deferred();
+    let signalAborted = false;
+    let active = 0;
+    let maxActive = 0;
+    let nextStarted = false;
+
+    queue.start();
+    const stale = queue.enqueue(
+      { taskType: 'build', workspaceId: 'ws_lease_loss' },
+      ({ signal }) => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        started.resolve();
+        if (signal.aborted) {
+          signalAborted = true;
+        } else {
+          signal.addEventListener(
+            'abort',
+            () => {
+              signalAborted = true;
+            },
+            { once: true },
+          );
+        }
+        return release.promise
+          .then(() => 'stale-success')
+          .finally(() => {
+            active -= 1;
+          });
+      },
+    ).task;
+    await started.promise;
+
+    const recovered = store.recoverExpiredHeavyTasks(new Date(Date.now() + 60 * 60 * 1000));
+    expect(recovered.map((task) => task.taskId)).toContain(stale.taskId);
+    await waitFor(() => signalAborted);
+    expect(store.getHeavyTask(stale.taskId)?.state).toBe('failed');
+
+    const next = queue.enqueue({ taskType: 'build', workspaceId: 'ws_lease_loss' }, async () => {
+      nextStarted = true;
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        return 'after-lease-loss';
+      } finally {
+        active -= 1;
+      }
+    }).task;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(store.getHeavyTask(next.taskId)?.state).toBe('queued');
+    expect(nextStarted).toBe(false);
+    expect(maxActive).toBe(1);
+
+    const nextWait = queue.waitForTask(next.taskId);
+    release.resolve();
+    const nextDone = await nextWait;
+    expect(nextDone.state).toBe('succeeded');
+    expect(nextDone.outcomeSummary).toBe('after-lease-loss');
+    expect(nextStarted).toBe(true);
+    expect(errors.some((error) => /lease/i.test(error.message))).toBe(true);
+    expect(store.getHeavyTask(stale.taskId)?.state).toBe('failed');
+    expect(store.getHeavyTask(stale.taskId)?.outcomeSummary).toMatch(/interrupted|lease/i);
+    expect(maxActive).toBe(1);
     await closeQueue(queue);
   });
 

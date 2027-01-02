@@ -336,7 +336,14 @@ export class HeavyTaskQueue {
     let finalTask: HeavyTask | null = null;
     let retrying = false;
 
-    const heartbeat = setInterval(
+    let heartbeat: NodeJS.Timeout | null = null;
+    const stopHeartbeat = (): void => {
+      if (heartbeat !== null) {
+        clearInterval(heartbeat);
+        heartbeat = null;
+      }
+    };
+    heartbeat = setInterval(
       () => {
         try {
           const now = this.now();
@@ -346,8 +353,11 @@ export class HeavyTaskQueue {
             new Date(now.getTime() + this.leaseDurationMs),
           );
           if (!renewal.renewed) {
+            stopHeartbeat();
+            const leaseError = new HeavyTaskLeaseLostError();
+            this.reportError(leaseError);
             if (!controller.signal.aborted) {
-              controller.abort(new HeavyTaskLeaseLostError());
+              controller.abort(leaseError);
             }
             return;
           }
@@ -355,9 +365,11 @@ export class HeavyTaskQueue {
             controller.abort(new HeavyTaskCancelledError());
           }
         } catch (error) {
+          stopHeartbeat();
           this.reportError(error);
+          const leaseError = new HeavyTaskLeaseLostError('Heavy task lease renewal failed.');
           if (!controller.signal.aborted) {
-            controller.abort(new HeavyTaskLeaseLostError('Heavy task lease renewal failed.'));
+            controller.abort(leaseError);
           }
         }
       },
@@ -368,28 +380,19 @@ export class HeavyTaskQueue {
         controller.abort(
           new HeavyTaskTimeoutError(`Heavy task timed out after ${task.timeoutMs} ms.`),
         );
+        this.reportError(
+          new Error(
+            `Heavy task ${task.taskId} timed out and is still holding the capacity-one worker until the executor settles.`,
+          ),
+        );
       }
     }, task.timeoutMs);
 
     try {
-      const abortPromise = new Promise<never>((_resolve, reject) => {
-        const abort = () => {
-          const reason = controller.signal.reason;
-          reject(reason instanceof Error ? reason : new HeavyTaskCancelledError());
-        };
-        if (controller.signal.aborted) {
-          abort();
-          return;
-        }
-        controller.signal.addEventListener('abort', abort, { once: true });
-      });
       const operationPromise = Promise.resolve().then(() =>
         operation.execute({ task, signal: controller.signal }),
       );
-      operationPromise.catch(() => {
-        // The race below observes failures while the task is active.
-      });
-      const outcome = await Promise.race([operationPromise, abortPromise]);
+      const outcome = await operationPromise;
       if (controller.signal.aborted) {
         throw controller.signal.reason instanceof Error
           ? controller.signal.reason
@@ -408,7 +411,7 @@ export class HeavyTaskQueue {
       finalTask = outcome.finalTask;
       retrying = outcome.retrying;
     } finally {
-      clearInterval(heartbeat);
+      stopHeartbeat();
       clearTimeout(timeoutTimer);
       if (this.active === active) {
         this.active = null;
@@ -427,9 +430,26 @@ export class HeavyTaskQueue {
     error: unknown,
     controller: AbortController,
   ): { finalTask: HeavyTask | null; retrying: boolean } {
+    const finish = (
+      state: 'succeeded' | 'failed' | 'cancelled',
+      outcomeSummary: string | null,
+    ): HeavyTask | null => {
+      try {
+        return this.store.finishHeavyTask(
+          task.taskId,
+          this.workerId,
+          state,
+          outcomeSummary,
+          this.now(),
+        );
+      } catch (finishError) {
+        this.reportError(finishError);
+        const current = this.store.getHeavyTask(task.taskId);
+        return current && isTerminalHeavyTaskState(current.state) ? current : null;
+      }
+    };
     const reason = controller.signal.aborted ? controller.signal.reason : error;
     if (reason instanceof HeavyTaskLeaseLostError) {
-      this.reportError(reason);
       const current = this.store.getHeavyTask(task.taskId);
       return {
         finalTask: current && isTerminalHeavyTaskState(current.state) ? current : null,
@@ -437,40 +457,13 @@ export class HeavyTaskQueue {
       };
     }
     if (reason instanceof HeavyTaskCancelledError) {
-      return {
-        finalTask: this.store.finishHeavyTask(
-          task.taskId,
-          this.workerId,
-          'cancelled',
-          reason.message,
-          this.now(),
-        ),
-        retrying: false,
-      };
+      return { finalTask: finish('cancelled', reason.message), retrying: false };
     }
     if (reason instanceof HeavyTaskTimeoutError) {
-      return {
-        finalTask: this.store.finishHeavyTask(
-          task.taskId,
-          this.workerId,
-          'failed',
-          reason.message,
-          this.now(),
-        ),
-        retrying: false,
-      };
+      return { finalTask: finish('failed', reason.message), retrying: false };
     }
     if (reason instanceof HeavyTaskQueueStoppedError) {
-      return {
-        finalTask: this.store.finishHeavyTask(
-          task.taskId,
-          this.workerId,
-          'failed',
-          reason.message,
-          this.now(),
-        ),
-        retrying: false,
-      };
+      return { finalTask: finish('failed', reason.message), retrying: false };
     }
 
     const message = normalizeError(reason).message;
@@ -489,25 +482,7 @@ export class HeavyTaskQueue {
         this.reportError(retryError);
       }
     }
-    try {
-      return {
-        finalTask: this.store.finishHeavyTask(
-          task.taskId,
-          this.workerId,
-          'failed',
-          message,
-          this.now(),
-        ),
-        retrying: false,
-      };
-    } catch (finishError) {
-      this.reportError(finishError);
-      const current = this.store.getHeavyTask(task.taskId);
-      return {
-        finalTask: current && isTerminalHeavyTaskState(current.state) ? current : null,
-        retrying: false,
-      };
-    }
+    return { finalTask: finish('failed', message), retrying: false };
   }
 
   private notifyWaiters(task: HeavyTask): void {
